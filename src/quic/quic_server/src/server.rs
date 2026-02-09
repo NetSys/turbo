@@ -24,9 +24,9 @@ use zeromq::{Socket, SocketRecv, SocketSend};
 
 /// NOTE: this certificate is to be used for demonstration purposes only!
 pub static CERT_PEM: &str =
-    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ssl_cert.pem"));
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../ssl_cert.pem"));
 /// NOTE: this certificate is to be used for demonstration purposes only!
-pub static KEY_PEM: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ssl_key.pem"));
+pub static KEY_PEM: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../ssl_key.key"));
 
 use quic_conn::logging::image_context_logging::ImageContextLogConfig;
 use quic_conn::logging::network_logging::NetworkStatLogConfig;

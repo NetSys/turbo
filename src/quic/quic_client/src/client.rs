@@ -41,7 +41,7 @@ use tokio::{io::AsyncWriteExt, sync::Mutex, task::JoinSet};
 use zeromq::{Socket, SocketRecv, SocketSend};
 /// NOTE: this certificate is to be used for demonstration purposes only!
 pub static CERT_PEM: &str =
-    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ssl_cert.pem"));
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../ssl_cert.pem"));
 
 // #[tokio::main(flavor = "current_thread")]
 #[tokio::main(flavor = "multi_thread")]
