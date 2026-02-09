@@ -120,10 +120,7 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 3. ** Generate SSL Keys for QUIC: **
    ```bash
    cd src/quic
-   
-   openssl req -new -newkey rsa:4096 -nodes -keyout ssl_key.key -out ssl_csr.csr
-   
-   openssl x509 -req -sha256 -days 365 -in ssl_csr.csr -signkey ssl_key.key -out ssl_cert.pem
+   python generate_cert.py
    ```
 
    Make sure the same outputted files are copied to both your client and server hosting locations.
