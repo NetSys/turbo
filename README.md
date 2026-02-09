@@ -104,8 +104,9 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/berkeley-netsys/av-bandwidth-sharing.git
-   cd av-bandwidth-sharing/system
+   git clone https://github.com/NetSys/turbo-utility-aware-bandwidth.git
+   cd turbo-utility-aware-bandwidth
+   pip install .
    ```
 
 2. **Install Python dependencies:**
