@@ -69,7 +69,7 @@ if __name__ == "__main__":
 
         def err_callback(err):
             """Handle process pool errors by terminating all ModelServer processes."""
-            nonlocal early_abort  # Use nonlocal instead of global
+            global early_abort
             logger.error("EARLY ABORT DETECTED. ModelServer process error occurred:")
             logger.error("Error type: %s", type(err).__name__)
             logger.error("Error message: %s", str(err))
@@ -81,7 +81,7 @@ if __name__ == "__main__":
 
         def signal_handler(sig, frame):
             """Handle SIGINT (Ctrl+C) by initiating graceful shutdown."""
-            nonlocal signal_exit  # Use nonlocal instead of global
+            global signal_exit
             logger.info("Caught signal %s. Initiating graceful shutdown...", sig)
             signal_exit = True
 

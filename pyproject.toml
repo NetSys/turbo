@@ -24,7 +24,8 @@ dependencies = [
     "ffmpeg-python",
     "protobuf",
     "pydantic",
-    "zmq"
+    "zmq",
+    "ping3"
 ]
 
 [tool.hatch.build.targets.sdist]
