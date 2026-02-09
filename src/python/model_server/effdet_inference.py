@@ -23,7 +23,7 @@ from PIL import Image
 from accuracy.detection.efficient_det import EfficientDetModel
 from exceptions import SerializationError
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = logging.getLogger("effdet_inference")
 
 
 class ModelMetadata(BaseModel):
