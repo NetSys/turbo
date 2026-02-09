@@ -1,6 +1,6 @@
 # System Architecture
 
-This document provides a detailed technical overview of the AV Bandwidth Sharing System's architecture, including the problem formulation, model configurations, network measurement, bandwidth allocation solver, and end-to-end data flow. For operational details and setup instructions, see the [main README](../README.md).
+This document provides a detailed technical overview of TURBO's architecture, including the problem formulation, model configurations, network measurement, bandwidth allocation solver, and end-to-end data flow. For operational details and setup instructions, see the [main README](../README.md).
 
 ## Problem Setup
 

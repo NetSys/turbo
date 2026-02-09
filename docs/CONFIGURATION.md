@@ -1,6 +1,6 @@
 # Configuration Guide
 
-This document provides detailed configuration documentation for the AV Bandwidth Sharing System. For a quick start, see the main [README.md](../README.md).
+This document provides detailed configuration documentation for TURBO. For a quick start, see the main [README.md](../README.md).
 
 ## Overview
 

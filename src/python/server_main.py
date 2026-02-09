@@ -53,7 +53,7 @@ if __name__ == "__main__":
 
     logger.info("experiment starting.")
 
-    proc_results = []
+    proc_results = []  # List of (process_name, AsyncResult)
     kill_switches = []
 
     def run_server(server_config):
@@ -99,11 +99,13 @@ if __name__ == "__main__":
                 server_config.device
             )
 
-            proc_results.append(
+            proc_name = f"ModelServer-{server_config.service_id}"
+            proc_results.append((
+                proc_name,
                 pool.apply_async(
                     run_server, [server_config], error_callback=err_callback
                 )
-            )
+            ))
 
             # Create ZMQ kill switch for graceful shutdown signaling
             kill_switch = zmq_context.socket(zmq.PUB)
@@ -133,8 +135,22 @@ if __name__ == "__main__":
 
         # Wait for all ModelServer processes to complete (they will flush logs and release GPU memory)
         logger.info("Waiting for %d ModelServer processes to complete...", len(proc_results))
-        for i, future in enumerate(proc_results):
-            logger.debug("Waiting for ModelServer process %d/%d to complete", i + 1, len(proc_results))
-            future.get()
+        remaining = list(proc_results)
+        poll_interval_seconds = 2
+        while remaining:
+            still_remaining = []
+            for name, future in remaining:
+                if future.ready():
+                    if future.successful():
+                        logger.info("Process '%s' has terminated successfully.", name)
+                    else:
+                        logger.warning("Process '%s' has terminated with an error.", name)
+                else:
+                    still_remaining.append((name, future))
+            remaining = still_remaining
+            if remaining:
+                remaining_names = [name for name, _ in remaining]
+                logger.info("Still waiting on %d process(es): %s", len(remaining), remaining_names)
+                time.sleep(poll_interval_seconds)
 
-    logger.info("All ModelServer processes terminated successfully. Experiment finished.")
+    logger.info("All ModelServer processes terminated. Experiment finished.")

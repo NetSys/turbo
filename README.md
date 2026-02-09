@@ -6,7 +6,7 @@ This repository is the official codebase for the following [NINeS 2026](https://
 [**TURBO: Utility-Aware Bandwidth Allocation for Cloud-Augmented Autonomous Control.**](https://nines-conference.org/papers/p018-Schafhalter.pdf)
 Peter Schafhalter∗, Alexander Krentsel∗, Hongbo Wei, Joseph E. Gonzalez, Sylvia Ratnasamy (UC Berkeley), Scott Shenker (UC Berkeley and ICSI), Ion Stoica (UC Berkeley).
 
-For a talk given on this research project, see this [Youtube Video](https://vimeo.com/showcase/NINeS?video=1161958995). 
+For a talk given on this research project, see this [video presentation](https://vimeo.com/showcase/NINeS?video=1161958995).
 
 
 This repository contains a research prototype system that optimizes object detection accuracy for autonomous vehicles by dynamically allocating bandwidth and selecting model configurations across multiple perception services based on real-time network conditions.
@@ -104,20 +104,12 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/NetSys/turbo-utility-aware-bandwidth.git
-   cd turbo-utility-aware-bandwidth
+   git clone https://github.com/NetSys/turbo.git
+   cd turbo
    pip install .
    ```
 
-2. **Install Python dependencies:**
-   ```bash
-   # Client side
-   pip install -r requirements-client.txt
-
-   # Server side
-   pip install -r requirements-server.txt
-   ```
-3. ** Generate SSL Keys for QUIC: **
+2. **Generate SSL Keys for QUIC:**
    ```bash
    cd src/quic
    python generate_cert.py
@@ -125,17 +117,17 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
    Make sure the same outputted files are copied to both your client and server hosting locations.
 
-4. **Build QUIC binaries:**
+3. **Build QUIC binaries:**
    ```bash
    cd src/quic
    cargo build --release
    cd ..
    ```
 
-5. **Configure the system:**
+4. **Configure the system:**
    - Edit [config/client_config.yaml](config/client_config.yaml) for client-side settings
    - Edit [config/server_config_gcloud.yaml](config/server_config_gcloud.yaml) for server-side settings
-   - Edit [quic/quic_config_asus.yaml](quic/quic_config_asus.yaml) for QUIC transport settings
+   - Edit [config/quic_config_client.yaml](config/quic_config_client.yaml) for QUIC transport settings
 
    See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for detailed configuration guide.
 
@@ -215,27 +207,26 @@ An LP-based allocator runs every 500ms to select the optimal (model, compression
 ## Directory Structure
 
 ```
-system/
-├── client_main.py               # Client-side process orchestrator
-├── client.py                    # Per-service client (preprocessing, QUIC I/O)
-├── server_main.py               # Server-side process orchestrator
-├── server.py                    # Per-service model server (EfficientDet inference)
-├── bandwidth_allocator.py       # LP-based bandwidth allocation solver
-├── experiment_model_info.csv    # Model metadata (transport sizes, runtimes)
-│
-├── quic/                        # QUIC transport layer (Rust)
-│   ├── quic_client/             # Client binary
-│   ├── quic_server/             # Server binary
-│   └── quic_conn/               # Shared library (bandwidth management, logging)
-│
-├── utility_curve_stream/        # Utility curve computation framework
-├── camera_stream/               # USB camera capture
-├── ping_handler/                # ICMP RTT measurement
-├── model_server/                # EfficientDet model loading
-├── util/                        # Shared utilities
-├── web_frontend/                # Real-time web dashboard
-├── config/                      # YAML configuration files
-└── docs/                        # Detailed documentation
+turbo/
+├── src/
+│   ├── python/
+│   │   ├── client_main.py           # Client-side process orchestrator
+│   │   ├── client.py                # Per-service client (preprocessing, QUIC I/O)
+│   │   ├── server_main.py           # Server-side process orchestrator
+│   │   ├── server.py                # Per-service model server (EfficientDet inference)
+│   │   ├── bandwidth_allocator.py   # LP-based bandwidth allocation solver
+│   │   ├── utility_curve_stream/    # Utility curve computation framework
+│   │   ├── camera_stream/           # USB camera capture
+│   │   ├── ping_handler/            # ICMP RTT measurement
+│   │   ├── model_server/            # EfficientDet model loading
+│   │   ├── util/                    # Shared utilities (plotting, logging)
+│   │   └── web_frontend/            # Real-time web dashboard
+│   └── quic/                        # QUIC transport layer (Rust)
+│       ├── quic_client/             # Client binary
+│       ├── quic_server/             # Server binary
+│       └── quic_conn/               # Shared library (bandwidth management, logging)
+├── config/                          # YAML configuration files
+└── docs/                            # Detailed documentation
 ```
 
 ## Technologies
@@ -265,7 +256,7 @@ Planned features and improvements, in addition to accepted GitHub Issues/PRs:
 We welcome contributions from the community! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 **Ways to contribute:**
-- Report bugs and request features via [GitHub Issues](https://github.com/NetSys/turbo-utility-aware-bandwidth/issues)
+- Report bugs and request features via [GitHub Issues](https://github.com/NetSys/turbo/issues)
 - Submit pull requests for bug fixes and enhancements
 - Improve documentation and add tutorials
 - Share your deployment experiences and use cases
@@ -283,4 +274,4 @@ If you use this system in your research, please cite:
 ```
 ## Contact
 
-For questions and feedback, open a [GitHub Issue](https://github.com/NetSys/turbo-utility-aware-bandwidth/issues).
+For questions and feedback, open a [GitHub Issue](https://github.com/NetSys/turbo/issues).

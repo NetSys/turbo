@@ -106,7 +106,7 @@ impl AllocationStatLog {
         );
 
         let file_path = self.file_metadata.file_dir.join(format!(
-            "allocation_stat_log_allservices_part{}.csv",
+            "allocation_stat_log_allservices_part{}.parquet",
             self.file_metadata.file_idx
         ));
 

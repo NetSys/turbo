@@ -20,8 +20,8 @@ client_enable_network_stat_log: True
 client_enable_incoming_image_context_log: True
 client_enable_outgoing_image_context_log: True
 
-server_enable_bw_stat_log: True # DONT CHANGE
-server_enable_allocation_stat_log: True # DONT CHANGE
+server_enable_bw_stat_log: True
+server_enable_allocation_stat_log: True
 server_enable_network_stat_log: True
 server_enable_incoming_image_context_log: True
 server_enable_outgoing_image_context_log: True

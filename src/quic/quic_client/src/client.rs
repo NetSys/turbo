@@ -14,7 +14,7 @@
 use anyhow::Result;
 use atomic_float::AtomicF64;
 use config::{Config, File};
-use log::{debug, error, info, warn};
+use log::{debug, error, info};
 
 use quic_conn::logging::image_context_logging::ImageContextLogConfig;
 use quic_conn::logging::network_logging::NetworkStatLogConfig;
@@ -43,13 +43,16 @@ use zeromq::{Socket, SocketRecv, SocketSend};
 pub static CERT_PEM: &str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../ssl_cert.pem"));
 
-// #[tokio::main(flavor = "current_thread")]
 #[tokio::main(flavor = "multi_thread")]
 async fn main() -> Result<(), Box<dyn Error>> {
     env_logger::init();
     info!("QUIC client starting");
 
     let args: Vec<String> = env::args().collect();
+    if args.len() < 3 {
+        eprintln!("Usage: {} <config_file> <server_address>", args[0]);
+        std::process::exit(1);
+    }
 
     let file_path = &args[1];
 
@@ -127,7 +130,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .start()?;
 
     let _zmq_path = Path::new(&zmq_pathdir);
-    // TODO: CHANGE THIS TO THE VM EXTERNAL IP
     let addr: SocketAddr = ip_addr.parse()?;
     let connect = Connect::new(addr).with_server_name("localhost");
     let mut connection = tokio::task::spawn_blocking(|| async move {
@@ -142,7 +144,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     })
     .await?
     .await;
-    // let mut connection = client.connect(connect).await?;
 
     info!("QUIC connection established to {}", addr);
 
@@ -197,17 +198,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         timing_config,
     ));
 
-    // TODO: this is dead code. finish implementing graceful termination.
     let terminate_signal_arc = Arc::new(AtomicBool::new(false));
 
-    let terminate_signal_arc_for_handler = terminate_signal_arc.clone();
-    // ctrlc::set_handler(move || {
-    //     warn!("Received SIGINT (Ctrl+C), initiating shutdown");
-    //     terminate_signal_arc_for_handler.store(true, std::sync::atomic::Ordering::Relaxed);
-    // })
-    // .expect("Error setting Ctrl-C handler");
-
-    // open a new stream and split the receiving and sending sides
     for service in services {
         let terminate_signal_arc_inner = terminate_signal_arc.clone();
         info!("Setting up service {}", service);
@@ -265,9 +257,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         send_stream.write_i32(service).await?;
         send_stream.flush().await?;
-
-        // let buff = Arc::new(Mutex::new(LinkedList::<Vec<u8>>::new()));
-        // serviceArcMap.insert(service, buff.clone());
 
         let service_stream_manager = Arc::new(WeightedStreamManager::new(
             service,
@@ -334,8 +323,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     info!("All services initialized, entering main loop");
-
-    // let stream_manager_arc: Arc<Mutex<WeightedStreamManager>> = Arc::new(Mutex::new(stream_manager));
 
     let terminate_signal_arc_clone4 = terminate_signal_arc.clone();
 

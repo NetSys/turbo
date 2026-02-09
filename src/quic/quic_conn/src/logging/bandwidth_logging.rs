@@ -68,7 +68,7 @@ impl BandwidthStatLog {
             self.file_metadata.service_id
         );
         let file_path = self.file_metadata.file_dir.join(format!(
-            "bandwidth_stat_log_allservices_part{}.csv",
+            "bandwidth_stat_log_allservices_part{}.parquet",
             self.file_metadata.file_idx
         ));
 

@@ -30,7 +30,7 @@ use crate::{
 pub struct BandwidthManager {
     pub start_time: Instant,
     pub last_send_time: AtomicF64,
-    pub allocated_bw_map: Arc<RwLock<HashMap<i32, f64>>>, // in BYTES, Not Mib!!!,
+    pub allocated_bw_map: Arc<RwLock<HashMap<i32, f64>>>, // bytes per second
     pub junk_service_id: Option<i32>,
     pub enable_bandwidth_stat_log: bool,
     pub enable_allocation_stat_log: bool,
@@ -64,7 +64,6 @@ impl BandwidthManager {
         for service_id in service_id_list.as_slice() {
             init_model_config.insert(*service_id, "".to_string());
         }
-        // allocation_stat_log.append_record(SystemTime::now().duration_since(UNIX_EPOCH).expect("system clock must not be before UNIX_EPOCH").as_secs_f64(), init_allocations.clone(), -1.0, init_model_config).await.unwrap();
         info!(
             "BandwidthManager initialized: {} services, junk_service={:?}",
             service_id_list.len(),
@@ -89,7 +88,6 @@ impl BandwidthManager {
         }
     }
 
-    //TODO: update everything below
     pub async fn update_bw(
         &self,
         new_allocations: HashMap<i32, f64>,
@@ -98,7 +96,6 @@ impl BandwidthManager {
         rtt: Duration,
         cwnd: u32,
     ) -> Result<()> {
-        // let bandwidth_manager = *self.bandwidth_manager; //why is this screaming???
         let mut manager_bw_map = (*self.allocated_bw_map).write().await;
         for (service, bw) in manager_bw_map.iter_mut() {
             let new_bw = *new_allocations
@@ -196,7 +193,6 @@ impl BandwidthManager {
                     rtt.as_secs_f64()
                 );
 
-                // self.update_bw(self.allocated_bw_map.read().await.clone(), 0.0, HashMap::from_iter(self.allocated_bw_map.read().await.clone().iter().map(|(k, _)| (k.clone(), String::new()))), rtt, cwnd).await?;
             } else {
                 warn!(
                     "got non-finite bw or zero rtt; RTT={}, TS={}, CWND={}",

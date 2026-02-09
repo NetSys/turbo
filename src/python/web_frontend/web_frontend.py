@@ -21,6 +21,8 @@ import matplotlib.pyplot as plt
 from typing import Dict, Any
 import logging
 
+LOGGER = logging.getLogger(__name__)
+
 # Import your existing plotting classes
 from util.plotting_main import MainPlotter, MainPlotterConfig
 
@@ -100,7 +102,7 @@ class WebPlotterAdapter:
     def update_plot_images(self):
         """Update all plot images for web display"""
         with self.lock:
-            print(f"Updating plot images at {time.time()}")
+            LOGGER.debug("Updating plot images at %s", time.time())
 
             # Force matplotlib to draw the figures before converting to base64
             try:
@@ -110,13 +112,13 @@ class WebPlotterAdapter:
                 for plot in self.main_plotter.service_utilization_plot_map.values():
                     plot.fig.canvas.draw()
             except Exception as e:
-                print(f"Canvas draw error: {e}")
+                LOGGER.warning("Canvas draw error: %s", e)
 
             # Generate new base64 images
             bw_image = self.get_plot_as_base64(
                 self.main_plotter.bandwidth_allocation_plot.fig
             )
-            print(f"BW image length: {len(bw_image)}, hash: {hash(bw_image)}")
+            LOGGER.debug("BW image length: %d, hash: %d", len(bw_image), hash(bw_image))
 
             # Bandwidth allocation plot
             self.plot_images["bandwidth_allocation"] = {
@@ -144,7 +146,7 @@ class WebPlotterAdapter:
                     "timestamp": time.time(),
                 }
 
-            print(f"Updated {len(self.plot_images)} plot images")
+            LOGGER.debug("Updated %d plot images", len(self.plot_images))
 
     def get_all_plot_images(self) -> Dict[str, Any]:
         """Get all current plot images"""
@@ -231,9 +233,7 @@ class WebPlotterAdapter:
                     for plot in self.main_plotter.service_utilization_plot_map.values():
                         plot.refresh_plot()
                 except Exception as e:
-                    print(
-                        f"Warning: Plot refresh error (expected with web backend): {e}"
-                    )
+                    LOGGER.warning("Plot refresh error (expected with web backend): %s", e)
 
                 # Always update web images (even without new data, time axis should update)
                 self.update_plot_images()
@@ -308,10 +308,10 @@ def handle_connect():
     """Handle client connection"""
     global connected_clients
     connected_clients += 1
-    print(f"Client connected (total: {connected_clients})")
+    LOGGER.info("Client connected (total: %d)", connected_clients)
     if web_plotter:
         plot_data = web_plotter.get_all_plot_images()
-        print(f"Sending initial {len(plot_data)} plots to new client")
+        LOGGER.info("Sending initial %d plots to new client", len(plot_data))
         emit("plots_update", plot_data)
 
 
@@ -320,50 +320,19 @@ def handle_disconnect():
     """Handle client disconnection"""
     global connected_clients
     connected_clients = max(0, connected_clients - 1)
-    print(f"Client disconnected (total: {connected_clients})")
+    LOGGER.info("Client disconnected (total: %d)", connected_clients)
 
 
 @socketio.on("request_plots")
 def handle_request_plots():
     """Handle client request for plot updates"""
-    print("Received manual plot update request")
+    LOGGER.debug("Received manual plot update request")
     if web_plotter:
         plot_data = web_plotter.get_all_plot_images()
-        print(f"Sending {len(plot_data)} plots to client")
+        LOGGER.debug("Sending %d plots to client", len(plot_data))
         emit("plots_update", plot_data)
     else:
-        print("No web_plotter available")
-
-
-##NOTE: making this error by adding broadcast=True caused the auto refresh to work; without it, the auto refresh didn't work
-## NOTE: commenting this out made the auto refresh much faster.
-# I think this caused the auto refresh to fail but not sure at this point tbh
-# def broadcast_plot_updates(refresh_rate_seconds: float = 3.0):
-#     """Periodically broadcast plot updates to all connected clients"""
-#     print(f"Starting broadcast thread with {refresh_rate_seconds}s interval")
-
-#     # Wait for SocketIO to be ready
-#     time.sleep(2)
-
-#     while True:
-#         time.sleep(refresh_rate_seconds)
-#         if web_plotter and connected_clients > 0:
-#             try:
-#                 plot_data = web_plotter.get_all_plot_images()
-#                 print(f"Broadcasting {len(plot_data)} plots to {connected_clients} clients")
-
-#                 # Use socketio.emit with namespace to ensure delivery
-#                 socketio.emit('plots_update', plot_data, broadcast=True)
-#                 print("Broadcast completed successfully")
-
-#             except Exception as e:
-#                 print(f"Broadcast error: {e}")
-#                 import traceback
-#                 traceback.print_exc()
-#         elif connected_clients == 0:
-#             print("No clients connected, skipping broadcast")
-#         else:
-#             print("No web_plotter available for broadcast")
+        LOGGER.warning("No web_plotter available")
 
 
 def main(config: str):
@@ -377,41 +346,33 @@ def main(config: str):
         config = get_config_for_web(config)
         web_config = get_web_dashboard_config()
 
-        print(f"Loaded config with ZMQ address: {config.zmq_incoming_diagnostic_name}")
-        print(f"Service IDs: {config.bandwidth_allocation_plot_config.service_id_list}")
-        print(f"Refresh rate: {web_config.refresh_rate_seconds} seconds")
-        print(f"Plotting loop sleep: {web_config.plotting_loop_sleep_seconds} seconds")
+        LOGGER.info("Loaded config with ZMQ address: %s", config.zmq_incoming_diagnostic_name)
+        LOGGER.info("Service IDs: %s", config.bandwidth_allocation_plot_config.service_id_list)
+        LOGGER.info("Refresh rate: %s seconds", web_config.refresh_rate_seconds)
+        LOGGER.info("Plotting loop sleep: %s seconds", web_config.plotting_loop_sleep_seconds)
 
         web_plotter = WebPlotterAdapter(config, web_config.plotting_loop_sleep_seconds)
 
         # Start the plotting loop
         web_plotter.run_plotting_loop()
 
-        # # Start broadcast thread with configurable refresh rate
-        # broadcast_thread = threading.Thread(
-        #     target=broadcast_plot_updates,
-        #     args=(web_config.refresh_rate_seconds,),
-        #     daemon=True
-        # )
-        # broadcast_thread.start()
-
-        print("Starting web server on http://localhost:5000")
-        print("Press Ctrl+C to stop")
+        LOGGER.info("Starting web server on http://localhost:5000")
+        LOGGER.info("Press Ctrl+C to stop")
         socketio.run(app, host="0.0.0.0", port=5000, debug=False)
 
     except KeyboardInterrupt:
-        print("\nShutting down...")
+        LOGGER.info("Shutting down...")
         if web_plotter:
             web_plotter.cleanup()
     except Exception as e:
-        print(f"Error starting web server: {e}")
+        LOGGER.error("Error starting web server: %s", e)
         import traceback
 
         traceback.print_exc()
         if web_plotter:
             web_plotter.cleanup()
     finally:
-        print("Web dashboard stopped")
+        LOGGER.info("Web dashboard stopped")
 
 
 if __name__ == "__main__":

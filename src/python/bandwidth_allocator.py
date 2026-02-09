@@ -18,9 +18,6 @@ The BandwidthAllocator runs as a client-side process that:
 
 import json
 import logging
-import re
-import effdet
-import pandas as pd
 from pydantic import BaseModel, field_validator
 import zmq
 

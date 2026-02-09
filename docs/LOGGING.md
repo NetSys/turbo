@@ -1,6 +1,6 @@
 # Experiment Logging Reference
 
-This document provides detailed documentation for the experiment logging system in the AV Bandwidth Sharing System. For a quick start, see the main [README.md](../README.md).
+This document provides detailed documentation for the experiment logging system in TURBO. For a quick start, see the main [README.md](../README.md).
 
 ## Overview
 
@@ -109,7 +109,7 @@ All Rust logs are written by the `quic_conn` crate's `logging/` module using Pol
 
 ### 5. Bandwidth Stat Log — `bandwidth_logging.rs` → `BandwidthStatLog`
 
-**Filename pattern**: `bandwidth_stat_log_allservices_part{K}.csv` (Parquet despite `.csv` extension)
+**Filename pattern**: `bandwidth_stat_log_allservices_part{K}.parquet`
 
 Single file (not per-service). Logs QUIC recovery metrics sampled during the `bandwidth_refresh_loop`. **Client-side only** (the server does not run a bandwidth refresh loop, but the config flag exists for structural symmetry).
 
@@ -126,7 +126,7 @@ Single file (not per-service). Logs QUIC recovery metrics sampled during the `ba
 
 ### 6. Allocation Stat Log — `allocation_logging.rs` → `AllocationStatLog`
 
-**Filename pattern**: `allocation_stat_log_allservices_part{K}.csv` (Parquet despite `.csv` extension)
+**Filename pattern**: `allocation_stat_log_allservices_part{K}.parquet`
 
 Single file. Logs every bandwidth allocation update received from the BandwidthAllocator. **Client-side only.**
 
@@ -144,7 +144,7 @@ Single file. Logs every bandwidth allocation update received from the BandwidthA
 
 ### 7. Network Stat Log — `network_logging.rs` → `NetworkStatLog`
 
-**Filename pattern**: `network_stat_log_service{N}_part{K}.csv` (Parquet despite `.csv` extension)
+**Filename pattern**: `network_stat_log_service{N}_part{K}.parquet`
 
 One file per service. Logs cumulative byte counts for data sent and received on each service's QUIC stream, sampled at `logging_interval_ms`.
 
@@ -200,7 +200,7 @@ Each image generates multiple begin/end record pairs as it passes through `read_
 | 2 | `camera_contexts_service{N}_temp{K}.csv` | CameraDataStream (Python) | Client | Yes | Frame metadata, raw image paths, image staleness |
 | 3 | `server_results_service{N}_temp{K}` | ModelServer (Python) | Server | Yes | Server-side latency breakdown (deserialize, preprocess, infer, serialize) |
 | 4 | `ping_loop_allservices_temp{K}.csv` | PingHandler (Python) | Client | No | ICMP RTT measurements |
-| 5 | `bandwidth_stat_log_allservices_part{K}.csv` | QUIC Client (Rust) | Client | No | QUIC recovery metrics (RTT, CWND) |
-| 6 | `allocation_stat_log_allservices_part{K}.csv` | QUIC Client (Rust) | Client | No | Per-service bandwidth allocations, model configs, expected utility |
-| 7 | `network_stat_log_service{N}_part{K}.csv` | QUIC Client/Server (Rust) | Both | Yes | Cumulative TX/RX byte counts per service |
+| 5 | `bandwidth_stat_log_allservices_part{K}.parquet` | QUIC Client (Rust) | Client | No | QUIC recovery metrics (RTT, CWND) |
+| 6 | `allocation_stat_log_allservices_part{K}.parquet` | QUIC Client (Rust) | Client | No | Per-service bandwidth allocations, model configs, expected utility |
+| 7 | `network_stat_log_service{N}_part{K}.parquet` | QUIC Client/Server (Rust) | Both | Yes | Cumulative TX/RX byte counts per service |
 | 8 | `image_context_log_{dir}_service{N}_part{K}` | QUIC Client/Server (Rust) | Both | Yes | Per-image timing trace through transport pipeline (SHM_COPY, ENQUEUE, FLUSH, TX_RX) |

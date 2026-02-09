@@ -1,6 +1,6 @@
 # Inter-Process Communication (IPC) Reference
 
-This document provides detailed documentation for all IPC channels in the AV Bandwidth Sharing System. For a quick start, see the main [README.md](../README.md).
+This document provides detailed documentation for all IPC channels in TURBO. For a quick start, see the main [README.md](../README.md).
 
 ## Overview
 

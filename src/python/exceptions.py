@@ -5,8 +5,6 @@ distinguish between different failure modes and enable appropriate error handlin
 strategies at each layer.
 """
 
-# TODO: ACTUALLY REWRITE EXCEPTIONS TO USE THIS CLASS INSTEAD OF THROWING GENERIC EXCEPTIONS, MAYBE?
-
 class AVBandwidthError(Exception):
     """Base exception for all AV bandwidth sharing system errors.
 

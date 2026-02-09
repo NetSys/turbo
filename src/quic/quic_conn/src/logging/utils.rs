@@ -61,7 +61,7 @@ impl RecordType {
 }
 
 pub enum VecEnum {
-    //this is fucking cursed but I don't know a better way
+    // Type-erased column storage to support heterogeneous Parquet column types.
     VecI32(Vec<i32>),
     VecF64(Vec<f64>),
     VecU32(Vec<u32>),

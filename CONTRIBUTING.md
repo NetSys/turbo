@@ -1,6 +1,6 @@
-# Contributing to AV Bandwidth Sharing System
+# Contributing to TURBO
 
-Thank you for your interest in contributing to the AV Bandwidth Sharing System! This document provides guidelines for contributing to the project.
+Thank you for your interest in contributing to TURBO! This document provides guidelines for contributing to the project.
 
 ## Getting Started
 
@@ -38,15 +38,15 @@ Thank you for your interest in contributing to the AV Bandwidth Sharing System! 
 ### Pull Request Process
 
 1. **Update your fork** with the latest changes from the main repository
-3. **Commit your changes** with clear, descriptive commit messages:
+2. **Commit your changes** with clear, descriptive commit messages:
    ```
    Short (50 chars or less) summary
 
    More detailed explanation if needed. Wrap at 72 characters.
    Include the motivation for the change and contrast with previous behavior.
    ```
-4. **Push to your fork** and create a pull request
-5. **Fill out the PR template** completely, describing:
+3. **Push to your fork** and create a pull request
+4. **Fill out the PR template** completely, describing:
    - What problem does this solve?
    - How does it solve it?
    - Any potential side effects or breaking changes?
@@ -85,7 +85,7 @@ We welcome contributions in many areas:
 - **Examples**: Additional example configurations and scenarios
 
 ### Bug Fixes
-- Check the [Issues](https://github.com/your-org/av-bandwidth-sharing/issues) page for known bugs
+- Check the [Issues](https://github.com/NetSys/turbo/issues) page for known bugs
 - Report new bugs with detailed reproduction steps
 
 ## Code of Conduct
@@ -106,8 +106,8 @@ We welcome contributions in many areas:
 
 ## Getting Help
 
-- **Questions about the code?** Open a [Discussion](https://github.com/your-org/av-bandwidth-sharing/discussions)
-- **Found a bug?** Open an [Issue](https://github.com/your-org/av-bandwidth-sharing/issues)
+- **Questions about the code?** Open a [Discussion](https://github.com/NetSys/turbo/discussions)
+- **Found a bug?** Open an [Issue](https://github.com/NetSys/turbo/issues)
 - **Want to propose a feature?** Start a Discussion first to get feedback
 
 ## License
@@ -120,4 +120,4 @@ Contributors will be acknowledged in the project's README.md and release notes.
 
 ---
 
-Thank you for contributing to the AV Bandwidth Sharing System!
+Thank you for contributing to TURBO!

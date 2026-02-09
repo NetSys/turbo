@@ -46,9 +46,7 @@ impl WeightedStreamManager {
 
         let mut snd_vec: VecDeque<(Vec<u8>, i32, bool)> = VecDeque::with_capacity(1000000);
 
-        // let bw = (*self.bandwidth_manager.allocated_bw_map).read().await.get(&self.service_name).unwrap();
         let mut bw = self.bandwidth_manager.get_bw(self.service_name).await;
-        // bw = 50_000_000.0; //TODO: ENABLE FOR PERF TESTING BUT NOT ANYTIME ELSE
 
         let mut num_bytes = 0; //just used to for logging to track number of bytes sent.
 
@@ -147,16 +145,12 @@ impl WeightedStreamManager {
                     .lt(&self.timing_config.junk_tx_loop_interval)
                 {
                     let sleep_time = self.timing_config.junk_tx_loop_interval - curr_time.elapsed();
-                    let _sleep_start = Instant::now();
                     sleep(sleep_time).await;
-                    // info!("service={} SEND LOOP SLEEPING FOR {} MS ACTUALLY TOOK {} MS", self.service_name, sleep_time.as_millis(), sleep_start.elapsed().as_millis())
                 }
                 if curr_time
                     .elapsed()
                     .ge(&(self.timing_config.junk_tx_loop_interval.mul_f64(1.3)))
-                { //TODO: this is always going over by a little bit, so might want to sleep for less time.
-                     // warn!("service={}: SENDING LOOP DELAYED BY {} ms (expected {})", self.service_name, curr_time.elapsed().as_millis(), self.timing_config.JUNK_TX_LOOP_INTERVAL.as_millis());
-                }
+                {}
             } else {
                 let sleep_start = Instant::now();
                 sleep(Duration::from_millis(1)).await;
@@ -212,7 +206,7 @@ impl WeightedStreamManager {
                 let junk_size = min(tx_bytes, max_junk_bytes).max(0) as usize;
                 queue_vec.push_front(TxQueueItem {
                     timestamp: Instant::now(),
-                    image_context: 69420,
+                    image_context: -1,
                     byte_data: vec![0; junk_size],
                     tx_idx: 0,
                 })
@@ -261,9 +255,6 @@ impl WeightedStreamManager {
                     }
                 }
 
-                //EXPERIMENT BEFORE
-                // if ((queue_item.byte_data.len() as i64) - (queue_item.tx_idx as i64) > tx_bytes) {
-                //EXPERIMENT AFTER
                 if queue_item.byte_data.len() as i64 > tx_bytes {
                     let tx_idx_old = queue_item.tx_idx;
                     queue_item.tx_idx += tx_bytes as usize;
@@ -281,9 +272,6 @@ impl WeightedStreamManager {
                             .await?;
                     }
 
-                    //EXPERIMENT BEFORE
-                    // snd_vec.push_back(((&mut queue_item.byte_data[tx_idx_old..queue_item.tx_idx]).to_vec(), queue_item.image_context, false));
-                    //EXPERIMENT AFTER //TODO: USE https://doc.rust-lang.org/std/vec/struct.Vec.html#method.split_off AS IT PREVENTS A COPY
                     snd_vec.push_back((
                         queue_item.byte_data.drain(..(tx_bytes as usize)).collect(),
                         queue_item.image_context,
@@ -303,11 +291,6 @@ impl WeightedStreamManager {
                     tx_bytes = 0;
                     queue_vec.push_front(queue_item);
                 } else {
-                    //EXPERIMENT BEFORE
-                    // tx_bytes -= (queue_item.byte_data.len() as i64) - (queue_item.tx_idx as i64);
-                    // num_bytes += (queue_item.byte_data.len() as i64) - (queue_item.tx_idx as i64);
-
-                    //EXPERIMENT AFTER
                     tx_bytes -= queue_item.byte_data.len() as i64;
                     num_bytes += queue_item.byte_data.len() as i64;
 
@@ -317,10 +300,6 @@ impl WeightedStreamManager {
                             .await
                             .append_begin_record(
                                 queue_item.image_context,
-                                //EXPERIMENT BEFORE
-                                // (queue_item.byte_data.len() as i32) -
-                                //                 (queue_item.tx_idx as i32),
-                                //EXPERIMENT AFTER
                                 queue_item.byte_data.len() as i32,
                                 RecordType::image_intermediate(),
                             )
@@ -337,11 +316,7 @@ impl WeightedStreamManager {
                         );
                     }
 
-                    //EXPERIMENT BEFORE
-                    // snd_vec.push_back(((&mut queue_item.byte_data[queue_item.tx_idx..]).to_vec(), queue_item.image_context, true));
-                    //EXPERIMENT AFTER
                     snd_vec.push_back((queue_item.byte_data, queue_item.image_context, true));
-                    //TODO: USE https://doc.rust-lang.org/std/vec/struct.Vec.html#method.split_off AS IT PREVENTS A COPY
                 }
             }
             drop(queue_vec);
@@ -370,11 +345,6 @@ impl WeightedStreamManager {
                         .await?;
                 }
 
-                //EXPERIMENT BEFORE
-                // let mut cursor = Cursor::new(byte_data.as_mut_slice());
-                // let copylen = tokio::io::copy(&mut cursor, send_sock.get_mut()).await?;
-                // assert_eq!(copylen as usize, byte_data.len()); //TODO: IS THIS OKAY???
-
                 if self.enable_outgoing_image_context_log && !self.is_junk && image_context != -1 {
                     self.outgoing_image_context_log
                         .lock()
@@ -383,8 +353,6 @@ impl WeightedStreamManager {
                         .await?;
                 }
 
-                //EXPERIMENT AFTER
-                //TODO: TIME THIS COPY; TODO: https://doc.rust-lang.org/std/io/trait.Write.html#method.write_all
                 send_sock.get_mut().write_all(&byte_data).await?;
 
                 if self.enable_outgoing_image_context_log && !self.is_junk && image_context != -1 {

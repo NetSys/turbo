@@ -61,7 +61,7 @@ if __name__ == "__main__":
 
     logger.info("experiment starting.")
 
-    proc_results = []
+    proc_results = []  # List of (process_name, AsyncResult)
     kill_switches = []
 
     def run_camera_process(camera_config):
@@ -132,11 +132,13 @@ if __name__ == "__main__":
             camera_config = CameraDataStreamConfig(**camera_config_doc)
             logger.debug("Launching camera process for service_id=%d, usb_id=%d",
                         camera_config.camera_id, camera_config.usb_id)
-            proc_results.append(
+            proc_name = f"Camera-{camera_config.camera_id}"
+            proc_results.append((
+                proc_name,
                 pool.apply_async(
                     run_camera_process, [camera_config], error_callback=err_callback
                 )
-            )
+            ))
 
         # Wait for camera processes to initialize (USB device detection and first frame capture)
         # This sleep ensures cameras are ready before clients try to connect to them
@@ -151,11 +153,13 @@ if __name__ == "__main__":
             client_config = ClientConfig(**client_config_doc)
             logger.debug("Launching client process for service_id=%d", client_config.service_id)
 
-            proc_results.append(
+            proc_name = f"Client-{client_config.service_id}"
+            proc_results.append((
+                proc_name,
                 pool.apply_async(
                     run_main_client, [client_config], error_callback=err_callback
                 )
-            )
+            ))
 
             # Create ZMQ kill switch for graceful shutdown signaling
             kill_switch = zmq_context.socket(zmq.PUB)
@@ -167,13 +171,14 @@ if __name__ == "__main__":
         bw_allocator_config = BandwidthAllocatorConfig(
             **config_doc["bandwidth_allocator_config"]
         )
-        proc_results.append(
+        proc_results.append((
+            "BandwidthAllocator",
             pool.apply_async(
                 run_bandwidth_allocator,
                 [bw_allocator_config],
                 error_callback=err_callback,
             )
-        )
+        ))
 
         # Create kill switch for bandwidth allocator
         bw_allocator_kill_switch = zmq_context.socket(zmq.PUB)
@@ -183,11 +188,12 @@ if __name__ == "__main__":
         # Start ping handler process for RTT measurement
         logger.info("Starting ping handler process")
         ping_handler_config = PingHandlerConfig(**config_doc["ping_handler_config"])
-        proc_results.append(
+        proc_results.append((
+            "PingHandler",
             pool.apply_async(
                 run_ping_handler, [ping_handler_config], error_callback=err_callback
             )
-        )
+        ))
 
         logger.info("All processes started. Monitoring for shutdown signal (Ctrl+C)...")
 
@@ -212,8 +218,22 @@ if __name__ == "__main__":
 
         # Wait for all processes to complete gracefully (they will flush logs to disk)
         logger.info("Waiting for %d processes to complete...", len(proc_results))
-        for i, future in enumerate(proc_results):
-            logger.debug("Waiting for process %d/%d to complete", i + 1, len(proc_results))
-            future.get()
+        remaining = list(proc_results)
+        poll_interval_seconds = 2
+        while remaining:
+            still_remaining = []
+            for name, future in remaining:
+                if future.ready():
+                    if future.successful():
+                        logger.info("Process '%s' has terminated successfully.", name)
+                    else:
+                        logger.warning("Process '%s' has terminated with an error.", name)
+                else:
+                    still_remaining.append((name, future))
+            remaining = still_remaining
+            if remaining:
+                remaining_names = [name for name, _ in remaining]
+                logger.info("Still waiting on %d process(es): %s", len(remaining), remaining_names)
+                time.sleep(poll_interval_seconds)
 
-    logger.info("All processes terminated successfully. Experiment finished.")
+    logger.info("All processes terminated. Experiment finished.")

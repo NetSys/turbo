@@ -13,7 +13,7 @@ A clear and concise description of what the bug is.
 **To Reproduce**
 Please share the command, input, and output that can be used to reproduce the bug.
 
-Note: Please make sure to redact sensitive information from your policies, ARNs, and account IDs.
+Note: Please make sure to redact any sensitive information (IP addresses, credentials, etc.).
 
 **Expected behavior**
 A clear and concise description of what you expected to happen.

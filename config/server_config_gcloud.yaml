@@ -1,4 +1,4 @@
-logging_config_filepath: /home/hwei/turbo-utility-aware-bandwidth/config/logging_config.yaml
+logging_config_filepath: /home/hwei/turbo/config/logging_config.yaml
 
 MAX_LOG_ENTRIES: &max-log-entries 100
 SHM_FILESIZE: &shm-filesize 50000000

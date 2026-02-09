@@ -58,6 +58,7 @@ impl WeightedStreamManager {
                 O_RDWR,
                 S_IRUSR as c_uint,
             );
+            assert!(fd != -1, "shm_open failed for service={service_name}");
             let addr = PtrWrapper {
                 shm_ptr: mmap(null, SHM_SIZE, PROT_WRITE, MAP_SHARED, fd, 0),
             };
@@ -130,12 +131,9 @@ impl WeightedStreamManager {
                     .await?;
             }
 
-            //EXPERIMENT BEFORE //TODO: TIME THIS
             let msg = Arc::new(Mutex::new(vec![0; image_size]));
 
-            //EXPERIMENT AFTER WAS BROKEN, DONT USE
-
-            //TODO: TIME THIS //copy from shared memory (CPY NUM 1)
+            // Copy from shared memory into the message buffer
             unsafe {
                 memcpy(
                     msg.lock().await.as_mut_ptr() as *mut c_void,
@@ -194,7 +192,6 @@ impl WeightedStreamManager {
             }
 
             debug!("service={}: done pushing onto queue", self.service_name);
-            // snd_stream.send(Bytes::copy_from_slice(msg.as_slice())).await?;
         }
     }
 }

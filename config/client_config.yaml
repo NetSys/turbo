@@ -1,4 +1,4 @@
-logging_config_filepath: /home/hwei/turbo-utility-aware-bandwidth/config/logging_config.yaml
+logging_config_filepath: /home/hwei/turbo/config/logging_config.yaml
 
 web_dashboard_config:
   refresh_rate_seconds: 6
@@ -75,7 +75,7 @@ bandwidth_allocator_config:
   service_id_list: [1, 2, 3]
   t_SLO: 150 #TODO: change this
   parquet_eval_dir: /home/hwei/full-eval
-  model_info_csv_path: /home/hwei/av-bandwidth-sharing/system/experiment_model_info.csv
+  model_info_csv_path: /home/hwei/turbo/experiment_model_info.csv
   outgoing_zmq_diagnostic_sockname: ipc:///home/hwei/experiment2-out/zmq/car-client-diagnostics
   outgoing_zmq_client_socknames:
     - ipc:///home/hwei/experiment2-out/zmq/main-client-1-bw-subscriber

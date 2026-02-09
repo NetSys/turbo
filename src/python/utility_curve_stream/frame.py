@@ -142,9 +142,7 @@ class Frame:
             # Append 'MOTION_PREDICTION' to the end of the list
             camera_names.insert(0, CameraName.MOTION_PREDICTION)
         else:
-            print(
-                f"Alex, Motion Prediction's not in here...here's what is: {camera_names}"
-            )
+            pass  # MOTION_PREDICTION not present in this configuration
 
         if smooth_order:
             # Count frequency of allocation for each camera

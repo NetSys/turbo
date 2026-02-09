@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "turbo-utility-aware-bandwidth"
+name = "turbo"
 version = "0.0.1"
 description = "TURBO: Utility-Aware Bandwidth Allocation for Cloud-Augmented Autonomous Control."
 readme = "README.md"

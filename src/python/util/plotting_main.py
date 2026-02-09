@@ -17,7 +17,6 @@ from typing import List
 from pydantic import BaseModel
 import zmq
 import logging
-import signal
 
 
 import io
@@ -167,14 +166,13 @@ class MainPlotter:
         self.lock = threading.Lock()
         self.plotting_loop_sleep_seconds = config.plotting_loop_sleep_seconds
 
-        # plt.ion()
         self.context = (
             zmq.Context()
         )  # IMPORTANT: must store zmq.Context in self; a local variable would be garbage-collected and destroy the sockets
         self.zmq_incoming_diagnostic_socket = self.context.socket(zmq.SUB)
         self.zmq_incoming_diagnostic_socket.setsockopt_string(zmq.SUBSCRIBE, "")
         self.zmq_incoming_diagnostic_socket.bind(config.zmq_incoming_diagnostic_name)
-        LOGGER.info(f"THIS IS IT: -{config.zmq_incoming_diagnostic_name}-")
+        LOGGER.info("Bound diagnostic ZMQ socket: %s", config.zmq_incoming_diagnostic_name)
 
         self.terminated = False
 
@@ -207,13 +205,6 @@ class MainPlotter:
 
         # Disable GUI-related matplotlib methods that cause threading issues
         self._disable_gui_methods()
-
-        # self.bandwidth_allocation_plot.refresh_plot()
-        # for _, pltt in self.service_status_plot_map.items():
-        #     pltt.refresh_plot()
-
-        # for _, pltt in self.service_utilization_plot_map.items():
-        #     pltt.refresh_plot()
 
     def _disable_gui_methods(self):
         """Disable GUI-related matplotlib methods that cause threading issues"""
@@ -318,8 +309,7 @@ class MainPlotter:
 
     def run_plotting_loop(self):
         def plotting_thread():
-            LOGGER.info(f"Starting plotting loop")
-            # signal.signal(signal.SIGINT, signal.SIG_IGN)
+            LOGGER.info("Starting plotting loop")
             while not self.terminated:
                 while self.zmq_incoming_diagnostic_socket.poll(timeout=10):
                     LOGGER.info(f"Main-Plotter detecting input")
@@ -328,7 +318,7 @@ class MainPlotter:
                     )
                     LOGGER.info(f"Main-Plotter received data update: {recv_json}")
                     if recv_json["plot_id"] == KILL_SIGNAL:
-                        LOGGER.info(f"yippee")
+                        LOGGER.info("Received kill signal, shutting down plotter")
                         self.terminated = True
                         return
                     elif recv_json["plot_id"] == CLIENT_STATUS_UPDATE:
@@ -390,22 +380,6 @@ class MainPlotter:
                 self.update_plot_images()
 
                 time.sleep(self.plotting_loop_sleep_seconds)
-            #     LOGGER.info("refreshing bandwidth allocation!")
-            #     self.bandwidth_allocation_plot.refresh_plot()
-            #     for k, pltt in self.service_status_plot_map.items():
-            #         LOGGER.info(f"refreshing service status {k}!")
-            #         pltt.refresh_plot()
-
-            #     for k, pltt in self.service_utilization_plot_map.items():
-            #         LOGGER.info(f"refreshing service utilization {k}!")
-            #         pltt.refresh_plot()
-
-            #     LOGGER.info("plt.show")
-            #     plt.show()
-            #     LOGGER.info("plt.pause")
-            #     plt.pause(1)
-            #     LOGGER.info("continuing")
-            # LOGGER.info("quitting")
 
         thread = threading.Thread(target=plotting_thread, daemon=True)
         thread.start()

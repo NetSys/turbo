@@ -11,7 +11,7 @@
 
 use atomic_float::AtomicF64;
 use config::{Config, File};
-use log::{debug, info, warn};
+use log::{debug, info};
 use s2n_quic::provider::congestion_controller::Bbr;
 use s2n_quic::{stream::BidirectionalStream, Server};
 use std::env;
@@ -49,11 +49,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         recovery_ptr: recovery_ptr.clone(),
     };
     let args: Vec<String> = env::args().collect();
+    if args.len() < 3 {
+        eprintln!("Usage: {} <config_file> <bind_address>", args[0]);
+        std::process::exit(1);
+    }
 
     let ip_addr: SocketAddr = args[2].parse()?;
     let mut server = Server::builder()
         .with_tls((CERT_PEM, KEY_PEM))?
-        // TODO: CHANGE THIS TO THE VM INTERNAL IP
         .with_io(ip_addr)?
         .with_congestion_controller(Bbr::default())?
         .with_event(recovery_subscriber)?
@@ -297,18 +300,11 @@ async fn handle_stream(
         .insert(service_string, service_stream_manager.clone());
     let mut task_vec = tasks.lock().await;
 
-    // TODO: this is deadcode; finish implementing graceful termination
     let terminate_signal_arc = Arc::new(AtomicBool::new(false));
 
     let terminate_signal_arc_clone1 = terminate_signal_arc.clone();
     let terminate_signal_arc_clone2 = terminate_signal_arc.clone();
     let terminate_signal_arc_clone3 = terminate_signal_arc.clone();
-
-    // ctrlc::set_handler(move || {
-    //     warn!("Received SIGINT (Ctrl+C), initiating shutdown");
-    //     terminate_signal_arc.store(true, std::sync::atomic::Ordering::Relaxed);
-    // })
-    // .expect("Error setting Ctrl-C handler");
 
     task_vec.push(tokio::spawn(async move {
         WeightedStreamManager::read_stream_loop(

@@ -72,7 +72,7 @@ impl NetworkStatLog {
         );
 
         let file_path = self.file_metadata.file_dir.join(format!(
-            "network_stat_log_service{}_part{}.csv",
+            "network_stat_log_service{}_part{}.parquet",
             self.file_metadata.service_id, self.file_metadata.file_idx
         ));
 
