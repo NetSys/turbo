@@ -1,4 +1,4 @@
-logging_config_filepath: /home/hwei/av-bandwidth-sharing/system/logging_config.yaml
+logging_config_filepath: /home/hwei/turbo-utility-aware-bandwidth/config/logging_config.yaml
 
 web_dashboard_config:
   refresh_rate_seconds: 6
