@@ -15,54 +15,34 @@ handlers:
     level: INFO
     formatter: verbose_multithread
     stream: ext://sys.stdout
-  # experiment_main_file:  
-  #   class : logging.FileHandler
-  #   filename: /home/hwei0/experiment-out/experiment_main_logging.txt
-  #   mode: "a"
-  #   formatter: verbose_multithread
-  # telemetry_file:  
-  #   class : logging.FileHandler
-  #   filename: /home/hwei0/experiment-out/telemetry_logging.txt
-  #   mode: "a"
-  #   formatter: verbose_multithread
-  # topology_file:  
-  #   class : logging.FileHandler
-  #   filename: /home/hwei0/experiment-out/topology_logging.txt
-  #   mode: "a"
-  #   formatter: verbose_multithread
-  # traffic_generation_file:  
-  #   class : logging.FileHandler
-  #   filename: /home/hwei0/experiment-out/traffic_generation_logging.txt
-  #   mode: "a"
-  #   formatter: verbose_multithread
   
 loggers:
   bandwidth_allocator:
-    level: ERROR
+    level: INFO
     handlers: [console] #todo: add any of the above file handlers as needed for each of the below loggers
     propagate: no
   bandwidth_visualizer:
-    level: ERROR
+    level: INFO
     handlers: [console]
     propagate: no
   client_main:
-    level: ERROR
+    level: INFO
     handlers: [console]
     propagate: no
   client:
-    level: ERROR
+    level: INFO
     handlers: [console]
     propagate: no
   server_main:
-    level: ERROR
+    level: INFO
     handlers: [console]
     propagate: no
   plotter_main:
-    level: ERROR
+    level: INFO
     handlers: [console]
     propagate: no
   model_server:
-    level: ERROR
+    level: INFO
     handlers: [console]
     propagate: no
   camera_data_stream:
@@ -70,7 +50,11 @@ loggers:
     handlers: [console]
     propagate: no
   main_plotter:
-    level: ERROR
+    level: INFO
+    handlers: [console]
+    propagate: no
+  effdet_inference:
+    level: INFO
     handlers: [console]
     propagate: no
 root:
