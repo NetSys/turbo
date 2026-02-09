@@ -39,6 +39,6 @@ bandwidth_allocation/.DS_Store
 **/Cargo.lock
 
 # we don't want your SSL certs/keys
-# **/*.key
-# **/*.csr
-# **/*.pem
+**/*.key
+**/*.csr
+**/*.pem
