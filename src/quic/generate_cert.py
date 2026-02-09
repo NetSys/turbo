@@ -37,7 +37,7 @@ cert = x509.CertificateBuilder().subject_name(
 with open("ssl_cert.pem", "wb") as f:
     f.write(cert.public_bytes(serialization.Encoding.PEM))
 
-with open("ssl_key.key", "wb") as f:
+with open("ssl_key.pem", "wb") as f:
     f.write(private_key.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.PKCS8,
