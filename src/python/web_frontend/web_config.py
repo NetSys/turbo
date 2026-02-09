@@ -26,12 +26,8 @@ def load_config_from_yaml(config_file: str = "client_config.yaml") -> MainPlotte
         if "main_plotter_config" in config_data:
             plotter_config = config_data["main_plotter_config"]
 
-            # Convert IPC socket to TCP for web access
             zmq_name = plotter_config["zmq_incoming_diagnostic_name"]
-            if zmq_name.startswith("ipc://"):
-                # Convert IPC to TCP for web frontend
-                zmq_name = "tcp://*:5555"  # Default TCP port
-
+            
             # Build the configuration using your actual structure
             plotting_config = {
                 "zmq_incoming_diagnostic_name": zmq_name,

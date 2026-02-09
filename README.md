@@ -16,6 +16,8 @@ Developed by students at [UC Berkeley NetSys Lab](https://netsys.cs.berkeley.edu
 
 ## Overview
 
+![alt text](docs/runtime_allocation_example.png "Example of Runtime Bandwidth Allocation")
+
 An autonomous vehicle running multiple camera-based perception services faces a fundamental challenge: **how to maximize detection accuracy when offloading inference to the cloud over a bandwidth-constrained network**?
 
 This system solves that problem through:
@@ -114,15 +116,25 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
    # Server side
    pip install -r requirements-server.txt
    ```
-
-3. **Build QUIC binaries:**
+3. ** Generate SSL Keys for QUIC: **
    ```bash
-   cd quic
+   cd src/quic
+   
+   openssl req -new -newkey rsa:4096 -nodes -keyout ssl_key.key -out ssl_csr.csr
+   
+   openssl x509 -req -sha256 -days 365 -in ssl_csr.csr -signkey ssl_key.key -out ssl_cert.pem
+   ```
+
+   Make sure the same outputted files are copied to both your client and server hosting locations.
+
+4. **Build QUIC binaries:**
+   ```bash
+   cd src/quic
    cargo build --release
    cd ..
    ```
 
-4. **Configure the system:**
+5. **Configure the system:**
    - Edit [config/client_config.yaml](config/client_config.yaml) for client-side settings
    - Edit [config/server_config_gcloud.yaml](config/server_config_gcloud.yaml) for server-side settings
    - Edit [quic/quic_config_asus.yaml](quic/quic_config_asus.yaml) for QUIC transport settings
@@ -135,34 +147,47 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 1. Start the QUIC server:
    ```bash
-   cd quic
-   cargo run --release --bin quic_server -- 0.0.0.0:4433 --config quic_config_gcloud.yaml
+   cd src/quic
+   RUST_LOG=info cargo run --release --bin server ../../config/quic_config_gcloud.yaml ${YOUR_SERVER_INTERNAL_IP}:12345
    ```
+
+   (or, if debugging an error, use RUST_BACKTRACE=1 instead of RUST_LOG=...)
 
 2. Start the model servers (in a separate terminal):
    ```bash
-   python server_main.py -c config/server_config_gcloud.yaml
+   cd src/python
+   python server_main.py -c ../../config/server_config_gcloud.yaml
    ```
 
 **On the client (AV) side:**
 
-1. Start the QUIC client:
-   ```bash
-   cd quic
-   cargo run --release --bin quic_client -- <SERVER_IP>:4433 --config quic_config_asus.yaml
+0. Allow ping requests (our PingHandler module needs to send pings from user-land):
+   ```bash 
+      sudo sysctl net.ipv4.ping_group_range='0 2147483647'
    ```
 
-2. Start the client processes (in a separate terminal):
+IMPORTANT: THE ORDERING OF THE FOLLOWING STEPS IS IMPORTANT (tl;dr it's due to a behaviour in ZeroMQ).
+
+1. Start the client processes (in a separate terminal):
    ```bash
-   python client_main.py -c config/client_config.yaml
+   python client_main.py -c ../../config/client_config.yaml
    ```
 
-3. (Optional) Start the web dashboard for real-time monitoring:
+2. Start the web dashboard for real-time monitoring:
    ```bash
-   cd web_frontend
-   python start_web_dashboard.py
+   cd src/python/web_frontend
+   python start_web_dashboard.py --config ../../../config/client_config.yaml
    ```
-   Then open `http://localhost:5000` in your browser.
+   Then open `http://0.0.0.0:5000` in your browser.
+
+
+3. Wait 5 seconds, then start the QUIC client:
+   ```bash
+   cd src/quic
+   RUST_LOG=info cargo run --release --bin client ../../config/quic_config_client.yaml ${YOUR_SERVER_EXTERNAL_IP}:12345
+   ```
+
+   (or, if debugging an error, use RUST_BACKTRACE=1 instead of RUST_LOG=...)
 
 **Experiment output** will be logged to Parquet files in the configured output directories (default: `~/experiment2-out/`).
 
@@ -227,10 +252,16 @@ system/
 
 ## Roadmap
 
-Planned features and improvements:
+Planned features and improvements, in addition to accepted GitHub Issues/PRs:
 
 - [ ] Docker deployment configuration
-- TODO: complete TODO list. Check back for updates!
+- [ ] Graceful termination of python services
+- [ ] Graceful handling of Ctrl-C in rust processes (to kill all zmq sockets and shm files, and avoid parquet data loss)
+- [ ] Migration to full Rust implementation with Rust Python+numpy bindings;
+      - eliminate ZeroMQ sockets and replace with more robust IPC
+- [ ] Camera streams are sometimes laggy and unreliable; migrate from OpenCV and replace with low-latency alternative
+- [ ] Camera streams are often miscalibrated w.r.t. brightness/exposure; fix is pending investigation
+
 ## Contributing
 
 We welcome contributions from the community! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.

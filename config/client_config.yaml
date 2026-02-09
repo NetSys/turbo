@@ -16,7 +16,7 @@ SLO_TIMEOUT: &slo-timeout 200 # TODO: change this
 QUIC_SHM_SIZE: &quic-shm-size 50000000
 
 # needed for ping loop
-DST_IP: &dst-ip 136.109.114.78
+DST_IP: &dst-ip 136.118.234.232
 
 main_client_config_list:
   - service_id: 1

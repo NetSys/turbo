@@ -239,10 +239,11 @@ class CameraDataStream:
 
                 if not ret or frame is None:
                     LOGGER.warning(
-                        "Failed to capture frame from camera %d (frame_count=%d, ret=%s)",
+                        "Failed to capture frame from camera %d (frame_count=%d, ret=%s, frame=%r)",
                         self.camera_id,
                         frame_count,
-                        ret
+                        ret,
+                        frame
                     )
                     time.sleep(1)  # Wait before retrying to avoid tight error loop
                     continue
