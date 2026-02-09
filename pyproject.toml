@@ -29,10 +29,10 @@ dependencies = [
 ]
 
 [tool.hatch.build.targets.sdist]
-include = []
+include = ["/src/python/util", "/src/python/accuracy"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["/src/python"]
+packages = ["/src/python/util", "/src/python/accuracy"]
 
 [tool.ruff]
 extend-include = ["*.ipynb"]

@@ -163,9 +163,7 @@ def get_config_for_web(config_file: str = None) -> MainPlotterConfig:
 
     # Try common config file names
     config_files = [
-        "client_config.yaml",
-        "client_config_debug_1cam.yaml",
-        "server_config_gcloud.yaml",
+        "../../../config/client_config.yaml",
     ]
 
     for config_file in config_files:

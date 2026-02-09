@@ -366,7 +366,7 @@ def handle_request_plots():
 #             print("No web_plotter available for broadcast")
 
 
-def main():
+def main(config: str):
     """Main function to start the web server"""
     global web_plotter
 
@@ -374,7 +374,7 @@ def main():
     from web_config import get_config_for_web, get_web_dashboard_config
 
     try:
-        config = get_config_for_web()
+        config = get_config_for_web(config)
         web_config = get_web_dashboard_config()
 
         print(f"Loaded config with ZMQ address: {config.zmq_incoming_diagnostic_name}")

@@ -68,7 +68,7 @@ if __name__ == "__main__":
         os.environ["WEB_DASHBOARD_PLOTTING_SLEEP"] = str(args.plotting_sleep)
 
     try:
-        main()
+        main(args.config)
     except KeyboardInterrupt:
         print("\nShutting down web server...")
         sys.exit(0)

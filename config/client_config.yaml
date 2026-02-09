@@ -104,7 +104,7 @@ camera_stream_config_list:
     camera_np_size: [1080, 1920, 3]
   - camera_id: 2 # FRONT LEFT
     camera_savedir: /home/hwei/experiment2-out/client
-    usb_id: 5 # TODO: CONFIGURE THIS
+    usb_id: 4 # TODO: CONFIGURE THIS
     max_entries: *max-log-entries
     thread_concurrency: 10
     bidirectional_zmq_sockname: ipc:///home/hwei/experiment2-out/zmq/service2-camera-socket
@@ -113,7 +113,7 @@ camera_stream_config_list:
     camera_np_size: [1080, 1920, 3]
   - camera_id: 3 # FRONT RIGHT
     camera_savedir: /home/hwei/experiment2-out/client
-    usb_id: 9 # TODO: CONFIGURE THIS
+    usb_id: 8 # TODO: CONFIGURE THIS
     max_entries: *max-log-entries
     thread_concurrency: 10
     bidirectional_zmq_sockname: ipc:///home/hwei/experiment2-out/zmq/service3-camera-socket
