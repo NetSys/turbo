@@ -197,14 +197,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
         timing_config,
     ));
 
+    // TODO: this is dead code. finish implementing graceful termination.
     let terminate_signal_arc = Arc::new(AtomicBool::new(false));
 
     let terminate_signal_arc_for_handler = terminate_signal_arc.clone();
-    ctrlc::set_handler(move || {
-        warn!("Received SIGINT (Ctrl+C), initiating shutdown");
-        terminate_signal_arc_for_handler.store(true, std::sync::atomic::Ordering::Relaxed);
-    })
-    .expect("Error setting Ctrl-C handler");
+    // ctrlc::set_handler(move || {
+    //     warn!("Received SIGINT (Ctrl+C), initiating shutdown");
+    //     terminate_signal_arc_for_handler.store(true, std::sync::atomic::Ordering::Relaxed);
+    // })
+    // .expect("Error setting Ctrl-C handler");
 
     // open a new stream and split the receiving and sending sides
     for service in services {

@@ -113,7 +113,7 @@ class CameraSpillableStore(SpillableStore):
                 "context_id": context_id,
                 "camera_id": camera_id,
                 "spawn_timestamp_secs": spawn_timestamp_secs,
-                "camera_image_path": camera_image_path,
+                "camera_image_path": str(camera_image_path),
                 "image_age": image_age,
             }
             self.row_list.append(row)

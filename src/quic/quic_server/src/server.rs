@@ -297,17 +297,18 @@ async fn handle_stream(
         .insert(service_string, service_stream_manager.clone());
     let mut task_vec = tasks.lock().await;
 
+    // TODO: this is deadcode; finish implementing graceful termination
     let terminate_signal_arc = Arc::new(AtomicBool::new(false));
 
     let terminate_signal_arc_clone1 = terminate_signal_arc.clone();
     let terminate_signal_arc_clone2 = terminate_signal_arc.clone();
     let terminate_signal_arc_clone3 = terminate_signal_arc.clone();
 
-    ctrlc::set_handler(move || {
-        warn!("Received SIGINT (Ctrl+C), initiating shutdown");
-        terminate_signal_arc.store(true, std::sync::atomic::Ordering::Relaxed);
-    })
-    .expect("Error setting Ctrl-C handler");
+    // ctrlc::set_handler(move || {
+    //     warn!("Received SIGINT (Ctrl+C), initiating shutdown");
+    //     terminate_signal_arc.store(true, std::sync::atomic::Ordering::Relaxed);
+    // })
+    // .expect("Error setting Ctrl-C handler");
 
     task_vec.push(tokio::spawn(async move {
         WeightedStreamManager::read_stream_loop(
