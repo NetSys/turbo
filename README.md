@@ -100,6 +100,7 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - PyTorch 2.0+
 - Rust 1.70+ (for QUIC transport)
 - Fine-tuned EfficientDet model checkpoints (see [Model Setup](#model-setup) below)
+- Needed dependencies for `OpenCV` -- (e.g. `sudo apt-get update && sudo apt-get install ffmpeg libsm6 libxext6`)
 
 ### Installation
 
@@ -118,8 +119,8 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
    # Download the model archive
    wget https://storage.googleapis.com/turbo-nines-2026/av-models.zip
 
-   # Extract to a location of your choice (e.g., ~/av-models)
-   unzip av-models.zip -d ~/av-models
+   # Extract to a location of your choice (e.g., ~/av-models in this example)
+   unzip av-models.zip -d ~
    ```
 
    After extraction, update the checkpoint paths in your server configuration file (`config/server_config_gcloud.yaml`) and model config (`src/python/model_server/model_config.yaml`) to point to the extracted checkpoint files. See [docs/MODELS.md](docs/MODELS.md) for detailed model information and configuration.
