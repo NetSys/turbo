@@ -89,13 +89,13 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ### Prerequisites
 
 **Client (AV) side:**
-- Python 3.8+
+- Python 3.10; preferably via a user installation using [Anaconda](https://anaconda.org/), specifically the [`Miniconda3-py310_25.11.1-1` release version on this page](https://repo.anaconda.com/miniconda/)
 - Rust 1.70+ (for QUIC transport)
 - USB webcams (or video sources)
 - Linux (tested on Ubuntu 20.04+)
 
 **Server (Cloud) side:**
-- Python 3.8+ (Python 3.10 is tested; preferably via a user installation using [Anaconda](https://anaconda.org/), specifically the [`Miniconda3-py310_25.11.1-1` release version on this page](https://repo.anaconda.com/miniconda/))
+- Python 3.10; preferably via a user installation using [Anaconda](https://anaconda.org/), specifically the [`Miniconda3-py310_25.11.1-1` release version on this page](https://repo.anaconda.com/miniconda/)
 - CUDA-capable GPU (tested on H100, A100)
 - PyTorch 2.0+
 - Fine-tuned EfficientDet model checkpoints (see [Model Setup](#model-setup) below)

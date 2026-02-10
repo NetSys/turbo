@@ -24,7 +24,7 @@ dependencies = [
     "ffmpeg-python",
     "protobuf",
     "pydantic",
-    "zmq",
+    "pyzmq",
     "ping3",
     "numpy",
     "Pillow",

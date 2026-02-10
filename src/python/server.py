@@ -478,30 +478,29 @@ class ModelServer:
                         LOGGER.debug(
                             "Input preprocessing: no server-side work (client sent preprocessed tensor)"
                         )
-                        continue
+                    else:
+                        # Client sent compressed preprocessed input - decompress and reconstruct tensor
+                        this_image = decompress_image(this_image)
+                        LOGGER.debug(
+                            "Input decompressed: shape=%s (PIL)", this_image.size
+                        )
 
-                    # Client sent compressed preprocessed input - decompress and reconstruct tensor
-                    this_image = decompress_image(this_image)
-                    LOGGER.debug(
-                        "Input decompressed: shape=%s (PIL)", this_image.size
-                    )
+                        # Convert PIL Image to numpy array
+                        this_image = np.array(this_image)
+                        LOGGER.debug(
+                            "Converted to numpy: shape=%s", this_image.shape
+                        )
 
-                    # Convert PIL Image to numpy array
-                    this_image = np.array(this_image)
-                    LOGGER.debug(
-                        "Converted to numpy: shape=%s", this_image.shape
-                    )
+                        # Transpose from channels-last (H, W, C) to channels-first (C, H, W)
+                        # This reverses the transpose done in client.py before compression
+                        this_image = np.transpose(this_image, axes=[2, 0, 1])
 
-                    # Transpose from channels-last (H, W, C) to channels-first (C, H, W)
-                    # This reverses the transpose done in client.py before compression
-                    this_image = np.transpose(this_image, axes=[2, 0, 1])
-
-                    # Convert to torch.Tensor and add batch dimension
-                    this_image = torch.from_numpy(this_image).unsqueeze_(0)
-                    LOGGER.debug(
-                        "Reconstructed tensor: shape=%s (after transpose + unsqueeze)",
-                        this_image.shape
-                    )
+                        # Convert to torch.Tensor and add batch dimension
+                        this_image = torch.from_numpy(this_image).unsqueeze_(0)
+                        LOGGER.debug(
+                            "Reconstructed tensor: shape=%s (after transpose + unsqueeze)",
+                            this_image.shape
+                        )
 
                 preprocessing_latency = (
                     time.perf_counter() - start_time - deserialization_polling_latency
