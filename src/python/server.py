@@ -23,7 +23,7 @@ from multiprocessing import Lock, shared_memory
 from pathlib import Path
 import pickle
 import time
-from typing import List
+from typing import List, Optional
 import effdet
 from pydantic import BaseModel
 from PIL import Image
@@ -61,6 +61,7 @@ class ModelServerConfig(BaseModel):
     thread_concurrency: int
     shm_filesize: int
     zmq_kill_switch_sockname: str
+    mock_inference_output_path: Optional[str] = None
 
 
 MODEL_SERVER_STORE_SCHEMA = {
@@ -264,17 +265,26 @@ class ModelServer:
 
         LOGGER.info("ModelServer %d: QUIC handshake complete", self.service_id)
 
-        self.torch_model_map = create_torch_model_map(config, config.device)
+        self.mock_mode = config.mock_inference_output_path is not None
+
+        if self.mock_mode:
+            mock_path = Path(config.mock_inference_output_path)
+            if not mock_path.exists():
+                raise ConfigurationError(f"Mock inference output file not found: {mock_path}")
+            self.mock_result = np.fromfile(str(mock_path), dtype=np.float32)
+            LOGGER.info("ModelServer %d: Mock mode enabled, loaded mock output from %s (shape=%s)",
+                        self.service_id, mock_path, self.mock_result.shape)
+        else:
+            self.torch_model_map = create_torch_model_map(config, config.device)
+            self.preprocess_fn_map = {
+                model_name: create_preprocessing_function(image_size)
+                for (model_name, image_size) in [
+                    (metadata.base_model, metadata.image_size)
+                    for metadata in config.model_metadata_list
+                ]
+            }
 
         self.is_terminated = False
-
-        self.preprocess_fn_map = {
-            model_name: create_preprocessing_function(image_size)
-            for (model_name, image_size) in [
-                (metadata.base_model, metadata.image_size)
-                for metadata in config.model_metadata_list
-            ]
-        }
 
     def cleanup(self) -> None:
         """Clean up all resources including ZMQ sockets, shared memory, and GPU memory.
@@ -412,8 +422,6 @@ class ModelServer:
 
             deserialization_polling_latency = time.perf_counter() - start_time
 
-            this_image = recv_obj.input_image
-
             LOGGER.info(
                 "ModelServer %d processing request: context_id=%d, base_model=%s, "
                 "img_proc=%s, inp_proc=%s, compress=%s, requested=%s",
@@ -426,87 +434,96 @@ class ModelServer:
                 recv_obj.requested_processing
             )
 
-            # Expected input types based on preprocessing pipeline:
-            # - Image proc + compress: np.ndarray (compressed bytes)
-            # - Image proc + no compress: PIL.Image
-            # - Input proc + compress: np.ndarray (compressed bytes)
-            # - Input proc + no compress: torch.Tensor
-            image_shape = (
-                recv_obj.input_image.shape
-                if not (recv_obj.enable_image_processing and not recv_obj.enable_compression)
-                else recv_obj.input_image.size
-            )
-            LOGGER.debug(
-                "ModelServer %d received input: type=%s, shape=%s",
-                self.service_id,
-                type(recv_obj.input_image).__name__,
-                image_shape
-            )
+            if self.mock_mode:
+                preprocessing_latency = 0.0
+                inference_latency = 0.0
+                result_numpy = self.mock_result
+            else:
+                this_image = recv_obj.input_image
 
-            # Apply server-side preprocessing based on client's pipeline configuration
-            if recv_obj.enable_image_processing:
-                if recv_obj.enable_compression:
+                # Expected input types based on preprocessing pipeline:
+                # - Image proc + compress: np.ndarray (compressed bytes)
+                # - Image proc + no compress: PIL.Image
+                # - Input proc + compress: np.ndarray (compressed bytes)
+                # - Input proc + no compress: torch.Tensor
+                image_shape = (
+                    recv_obj.input_image.shape
+                    if not (recv_obj.enable_image_processing and not recv_obj.enable_compression)
+                    else recv_obj.input_image.size
+                )
+                LOGGER.debug(
+                    "ModelServer %d received input: type=%s, shape=%s",
+                    self.service_id,
+                    type(recv_obj.input_image).__name__,
+                    image_shape
+                )
+
+                # Apply server-side preprocessing based on client's pipeline configuration
+                if recv_obj.enable_image_processing:
+                    if recv_obj.enable_compression:
+                        this_image = decompress_image(this_image)
+                        LOGGER.debug(
+                            "Image decompressed: shape=%s (PIL)", this_image.size
+                        )
+
+                    # Resize + normalize to model input size (returns torch.Tensor)
+                    this_image = self.preprocess_fn_map[recv_obj.base_model](this_image)
+                    LOGGER.debug(
+                        "Image preprocessing complete: shape=%s (tensor)", this_image.shape
+                    )
+
+                elif recv_obj.enable_input_processing:
+                    if not recv_obj.enable_compression:
+                        # Client already did all preprocessing - no server-side work needed
+                        LOGGER.debug(
+                            "Input preprocessing: no server-side work (client sent preprocessed tensor)"
+                        )
+                        continue
+
+                    # Client sent compressed preprocessed input - decompress and reconstruct tensor
                     this_image = decompress_image(this_image)
                     LOGGER.debug(
-                        "Image decompressed: shape=%s (PIL)", this_image.size
+                        "Input decompressed: shape=%s (PIL)", this_image.size
                     )
 
-                # Resize + normalize to model input size (returns torch.Tensor)
-                this_image = self.preprocess_fn_map[recv_obj.base_model](this_image)
-                LOGGER.debug(
-                    "Image preprocessing complete: shape=%s (tensor)", this_image.shape
-                )
-
-            elif recv_obj.enable_input_processing:
-                if not recv_obj.enable_compression:
-                    # Client already did all preprocessing - no server-side work needed
+                    # Convert PIL Image to numpy array
+                    this_image = np.array(this_image)
                     LOGGER.debug(
-                        "Input preprocessing: no server-side work (client sent preprocessed tensor)"
+                        "Converted to numpy: shape=%s", this_image.shape
                     )
-                    continue
 
-                # Client sent compressed preprocessed input - decompress and reconstruct tensor
-                this_image = decompress_image(this_image)
-                LOGGER.debug(
-                    "Input decompressed: shape=%s (PIL)", this_image.size
+                    # Transpose from channels-last (H, W, C) to channels-first (C, H, W)
+                    # This reverses the transpose done in client.py before compression
+                    this_image = np.transpose(this_image, axes=[2, 0, 1])
+
+                    # Convert to torch.Tensor and add batch dimension
+                    this_image = torch.from_numpy(this_image).unsqueeze_(0)
+                    LOGGER.debug(
+                        "Reconstructed tensor: shape=%s (after transpose + unsqueeze)",
+                        this_image.shape
+                    )
+
+                preprocessing_latency = (
+                    time.perf_counter() - start_time - deserialization_polling_latency
                 )
 
-                # Convert PIL Image to numpy array
-                this_image = np.array(this_image)
-                LOGGER.debug(
-                    "Converted to numpy: shape=%s", this_image.shape
+                this_image = self.torch_model_map[recv_obj.base_model].to_device(this_image)
+
+                result = self.torch_model_map[recv_obj.base_model].predict(this_image)
+
+                inference_latency = (
+                    time.perf_counter()
+                    - start_time
+                    - preprocessing_latency
+                    - deserialization_polling_latency
                 )
 
-                # Transpose from channels-last (H, W, C) to channels-first (C, H, W)
-                # This reverses the transpose done in client.py before compression
-                this_image = np.transpose(this_image, axes=[2, 0, 1])
-
-                # Convert to torch.Tensor and add batch dimension
-                this_image = torch.from_numpy(this_image).unsqueeze_(0)
-                LOGGER.debug(
-                    "Reconstructed tensor: shape=%s (after transpose + unsqueeze)",
-                    this_image.shape
-                )
-
-            preprocessing_latency = (
-                time.perf_counter() - start_time - deserialization_polling_latency
-            )
-
-            this_image = self.torch_model_map[recv_obj.base_model].to_device(this_image)
-
-            result = self.torch_model_map[recv_obj.base_model].predict(this_image)
-
-            inference_latency = (
-                time.perf_counter()
-                - start_time
-                - preprocessing_latency
-                - deserialization_polling_latency
-            )
+                result_numpy = result.detach().cpu().numpy()
 
             resp_pickle = pickle.dumps(
                 ModelServerResponse(
                     context_id=recv_obj.context_id,
-                    response=result.detach().cpu().numpy(),
+                    response=result_numpy,
                 )
             )
             self.outgoing_shm_file.buf[: len(resp_pickle)] = resp_pickle

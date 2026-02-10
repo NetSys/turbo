@@ -104,6 +104,7 @@ camera_stream_config_list:
     shmem_buf_size: *quic-shm-size
     camera_np_size: [1080, 1920, 3]
     zmq_kill_switch_sockname: ipc:///home/hwei/experiment2-out/zmq/camera-kill-1-switch
+    mock_camera_image_path: null # set to a file path (e.g. mock_webcam_image.jpg) to use a static image instead of webcam
   - camera_id: 2 # FRONT LEFT
     camera_savedir: /home/hwei/experiment2-out/client
     usb_id: 4 # TODO: CONFIGURE THIS
@@ -114,6 +115,7 @@ camera_stream_config_list:
     shmem_buf_size: *quic-shm-size
     camera_np_size: [1080, 1920, 3]
     zmq_kill_switch_sockname: ipc:///home/hwei/experiment2-out/zmq/camera-kill-2-switch
+    mock_camera_image_path: null
   - camera_id: 3 # FRONT RIGHT
     camera_savedir: /home/hwei/experiment2-out/client
     usb_id: 8 # TODO: CONFIGURE THIS
@@ -124,6 +126,7 @@ camera_stream_config_list:
     shmem_buf_size: *quic-shm-size
     camera_np_size: [1080, 1920, 3]
     zmq_kill_switch_sockname: ipc:///home/hwei/experiment2-out/zmq/camera-kill-3-switch
+    mock_camera_image_path: null
 
 main_plotter_config:
 # service 4 is for junk stream

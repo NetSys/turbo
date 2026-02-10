@@ -46,6 +46,7 @@ class CameraDataStreamConfig(BaseModel):
     camera_np_size: list[int]
     shmem_buf_size: int = 50 * 1e6
     zmq_kill_switch_sockname: str
+    mock_camera_image_path: Optional[str] = None
 
 
 class CameraDataRequest(BaseModel):
@@ -141,21 +142,37 @@ class CameraDataStream:
     def __init__(self, stream_config: CameraDataStreamConfig):
         self._is_cleaned_up = False
         self.camera_id = stream_config.camera_id
+        self.mock_mode = stream_config.mock_camera_image_path is not None
 
-        # Initialize USB camera with OpenCV VideoCapture
-        # IMPORTANT: Must be released (camera_capture.release()) on shutdown to free USB device
-        LOGGER.info("Opening USB camera device %d for service %d", stream_config.usb_id, self.camera_id)
-        self.camera_capture = cv2.VideoCapture(stream_config.usb_id)
+        if self.mock_mode:
+            # Load mock image from file and resize to expected camera_np_size
+            mock_path = Path(stream_config.mock_camera_image_path)
+            if not mock_path.exists():
+                raise ConfigurationError(f"Mock camera image not found: {mock_path}")
+            LOGGER.info("Mock camera mode enabled for service %d, loading image from %s", self.camera_id, mock_path)
+            mock_img = cv2.imread(str(mock_path))
+            if mock_img is None:
+                raise ConfigurationError(f"Failed to read mock camera image: {mock_path}")
+            # camera_np_size is [height, width, channels] — resize to (width, height)
+            target_h, target_w = stream_config.camera_np_size[0], stream_config.camera_np_size[1]
+            mock_img = cv2.resize(mock_img, (target_w, target_h))
+            # Convert BGR to RGB (same as the live camera path)
+            self.mock_frame_rgb = cv2.cvtColor(mock_img, cv2.COLOR_BGR2RGB)
+        else:
+            # Initialize USB camera with OpenCV VideoCapture
+            # IMPORTANT: Must be released (camera_capture.release()) on shutdown to free USB device
+            LOGGER.info("Opening USB camera device %d for service %d", stream_config.usb_id, self.camera_id)
+            self.camera_capture = cv2.VideoCapture(stream_config.usb_id)
 
-        if not self.camera_capture.isOpened():
-            raise ResourceError(f"Failed to open USB camera device {stream_config.usb_id}")
+            if not self.camera_capture.isOpened():
+                raise ResourceError(f"Failed to open USB camera device {stream_config.usb_id}")
 
-        # Configure camera properties
-        # Buffer size of 1 ensures we always get the latest frame (minimize staleness)
-        self.camera_capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-        self.camera_capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
-        self.camera_capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 1280)
-        self.camera_capture.set(cv2.CAP_PROP_FPS, 10.0)
+            # Configure camera properties
+            # Buffer size of 1 ensures we always get the latest frame (minimize staleness)
+            self.camera_capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            self.camera_capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+            self.camera_capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 1280)
+            self.camera_capture.set(cv2.CAP_PROP_FPS, 10.0)
 
         # Initialize logging storage for camera metadata
         self.spillable_store = CameraSpillableStore(
@@ -243,7 +260,7 @@ class CameraDataStream:
             except Exception as e:
                 LOGGER.error("CameraDataStream %d: Error terminating ZMQ context: %s", self.camera_id, e)
 
-        if hasattr(self, 'camera_capture'):
+        if not self.mock_mode and hasattr(self, 'camera_capture'):
             try:
                 self.camera_capture.release()
             except Exception as e:
@@ -272,9 +289,23 @@ class CameraDataStream:
         Runs in a tight loop reading frames from VideoCapture and writing them to
         shared memory. Uses a lock to synchronize with the main request handler thread.
         Gracefully exits when is_terminated is set.
+
+        In mock mode, writes the static mock image once and then sleeps until terminated.
         """
         frame_count = 0
         LOGGER.info("refresh_image_loop started for service %d", self.camera_id)
+
+        if self.mock_mode:
+            # Write the pre-loaded mock frame into shared memory once
+            with self.image_feed_lock:
+                np.copyto(self.camera_stream_arr, self.mock_frame_rgb)
+                self.curr_image_pil = Image.fromarray(self.camera_stream_arr)
+                self.curr_image_load_time = time.perf_counter()
+            LOGGER.info("Mock image written to shared memory for service %d", self.camera_id)
+            # Keep thread alive until termination
+            while not self.is_terminated:
+                time.sleep(0.1)
+            return
 
         while True:
             try:
