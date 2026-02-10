@@ -293,8 +293,8 @@ if __name__ == "__main__":
                 logger.info("Still waiting on %d process(es): %s", len(remaining), remaining_names)
                 time.sleep(poll_interval_seconds)
             
-            logger.info("Pool will exit. If needed, press Ctrl-C again to terminate the program finally.")
-            signal.signal(signal.SIGINT, original_sigint_handler)
+        logger.info("Pool will exit. If needed, press Ctrl-C again to terminate the program finally.")
+        signal.signal(signal.SIGINT, original_sigint_handler)
 
     logger.info("Exiting kill switches...")
     for ks in kill_switches:

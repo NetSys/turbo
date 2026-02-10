@@ -596,6 +596,25 @@ class Client:
                     self.context_id_ctr
                 )
 
+                if self.quic_kill_switch.poll(timeout=1):
+                    self.quic_kill_switch.recv()
+
+                    self.is_terminated = True
+
+                    self.camera_bidirectional_zmq_socket.send_pyobj(0)
+                    LOGGER.info(
+                        f"terminating client main loop for camera {self.service_id}"
+                    )
+                    self.diagnostic_outgoing_zmq_socket.send_string(
+                        json.dumps({"plot_id": -1})
+                    )
+                    self.thread_pool_manager.await_all()
+                    self.cleanup()
+                    # Note: Bandwidth allocator and plotter are terminated by client_main.py
+                    # via their respective kill switches, not by individual clients
+                    return
+
+
             stream_response = self.camera_bidirectional_zmq_socket.recv_pyobj()
             camera_recv_latency = time.perf_counter() - start_time
             LOGGER.debug("Camera frame metadata received for service %d (latency=%.3fms)",

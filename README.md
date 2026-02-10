@@ -221,7 +221,7 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
    Then open `http://0.0.0.0:5000` in your browser.
 
 
-3. Wait 5 seconds, then start the QUIC client:
+3. Wait 20 seconds (or until you see log messages of the form `Client 2: Python waiting for Rust QUIC client handshake`), then start the QUIC client:
    ```bash
    cd src/quic
    RUST_LOG=info cargo run --release --bin client ../../config/quic_config_client.yaml ${YOUR_SERVER_EXTERNAL_IP}:12345

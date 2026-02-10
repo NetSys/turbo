@@ -58,7 +58,9 @@ impl WeightedStreamManager {
                 O_RDWR,
                 S_IRUSR as c_uint,
             );
-            assert!(fd != -1, "shm_open failed for service={service_name}");
+            if !self.is_junk {
+                assert!(fd != -1, "shm_open failed for service={service_name}");
+            }
             let addr = PtrWrapper {
                 shm_ptr: mmap(null, SHM_SIZE, PROT_WRITE, MAP_SHARED, fd, 0),
             };
