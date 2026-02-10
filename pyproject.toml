@@ -25,7 +25,18 @@ dependencies = [
     "protobuf",
     "pydantic",
     "zmq",
-    "ping3"
+    "ping3",
+    "numpy",
+    "Pillow",
+    "matplotlib",
+    "Flask",
+    "flask-socketio",
+    "PyYAML",
+    "PuLP",
+    "pandas",
+    "plotly",
+    "cryptography",
+    "ipython"
 ]
 
 [tool.hatch.build.targets.sdist]
