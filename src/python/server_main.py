@@ -82,6 +82,9 @@ if __name__ == "__main__":
     num_server_processes = len(config_doc["server_config_list"])
     logger.info("Initializing process pool with %d ModelServer processes", num_server_processes)
 
+    # track the original signint_handler to restore it later.
+    original_sigint_handler = signal.getsignal(signal.SIGINT)
+
     zmq_context = zmq.Context()
     with Pool(processes=num_server_processes) as pool:
         early_abort = False
@@ -177,6 +180,9 @@ if __name__ == "__main__":
                 remaining_names = [name for name, _ in remaining]
                 logger.info("Still waiting on %d process(es): %s", len(remaining), remaining_names)
                 time.sleep(poll_interval_seconds)
+
+        logger.info("Pool will exit. If needed, press Ctrl-C again to terminate the program finally.")
+        signal.signal(signal.SIGINT, original_sigint_handler)
 
     for ks in kill_switches:
         ks.close(linger=0)
