@@ -178,4 +178,8 @@ if __name__ == "__main__":
                 logger.info("Still waiting on %d process(es): %s", len(remaining), remaining_names)
                 time.sleep(poll_interval_seconds)
 
+    for ks in kill_switches:
+        ks.close(linger=0)
+    zmq_context.term()
+
     logger.info("All ModelServer processes terminated. Experiment finished.")

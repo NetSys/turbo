@@ -138,6 +138,10 @@ if __name__ == "__main__":
     )
 
     zmq_context = zmq.Context()
+
+    # track the original signint_handler to restore it later.
+    original_sigint_handler = signal.getsignal(signal.SIGINT)
+    
     with Pool(processes=total_processes) as pool:
         early_abort = False
         signal_exit = False
@@ -288,5 +292,13 @@ if __name__ == "__main__":
                 remaining_names = [name for name, _ in remaining]
                 logger.info("Still waiting on %d process(es): %s", len(remaining), remaining_names)
                 time.sleep(poll_interval_seconds)
+            
+            logger.info("Pool will exit. Press Ctrl-C again to terminate the program finally.")
+            signal.signal(signal.SIGINT, original_sigint_handler)
+
+    logger.info("Exiting kill switches...")
+    for ks in kill_switches:
+        ks.close(linger=0)
+    zmq_context.term()
 
     logger.info("All processes terminated. Experiment finished.")

@@ -135,6 +135,11 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **On the server (cloud) side:**
 
+0. Clear all previous zeromq socket files from any previous runs, if they exist. In this example, just remove all contents of the directory containing the zeromq files:
+   ```bash
+      rm ~/experiment2-out/zmq/*
+   ```
+
 1. Start the QUIC server:
    ```bash
    cd src/quic
@@ -151,10 +156,16 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **On the client (AV) side:**
 
-0. Allow ping requests (our PingHandler module needs to send pings from user-land):
-   ```bash 
-      sudo sysctl net.ipv4.ping_group_range='0 2147483647'
+0. Do the following prerequisites:
+   - Allow ping requests (our PingHandler module needs to send pings from user-land):
+      ```bash 
+         sudo sysctl net.ipv4.ping_group_range='0 2147483647'
+      ```
+   - Clear all previous zeromq socket files from any previous runs, if they exist. In this example, just remove all contents of the directory containing the zeromq files:
+   ```bash
+      rm ~/experiment2-out/zmq/*
    ```
+
 
 IMPORTANT: THE ORDERING OF THE FOLLOWING STEPS IS IMPORTANT (tl;dr it's due to a behaviour in ZeroMQ).
 
