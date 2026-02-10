@@ -98,7 +98,7 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Python 3.8+
 - CUDA-capable GPU (tested on H100, A100)
 - PyTorch 2.0+
-- EfficientDet model checkpoints trained on Waymo Open Dataset
+- Fine-tuned EfficientDet model checkpoints (see [Model Setup](#model-setup) below)
 
 ### Installation
 
@@ -109,7 +109,21 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
    pip install .
    ```
 
-2. **Generate SSL Keys for QUIC:**
+2. <a id="model-setup"></a>**Download fine-tuned EfficientDet model checkpoints:**
+
+   The system uses custom EfficientDet models (D1, D2, D4, D6, D7x) fine-tuned on the [Waymo Open Dataset](https://waymo.com/open/) for 5-class object detection (vehicle, pedestrian, cyclist, sign, unknown). Download and extract them:
+
+   ```bash
+   # Download the model archive
+   wget https://storage.googleapis.com/turbo-nines-2026/av-models.zip
+
+   # Extract to a location of your choice (e.g., ~/av-models)
+   unzip av-models.zip -d ~/av-models
+   ```
+
+   After extraction, update the checkpoint paths in your server configuration file (`config/server_config_gcloud.yaml`) and model config (`src/python/model_server/model_config.yaml`) to point to the extracted checkpoint files. See [docs/MODELS.md](docs/MODELS.md) for detailed model information and configuration.
+
+3. **Generate SSL Keys for QUIC:**
    ```bash
    cd src/quic
    python generate_cert.py
@@ -117,14 +131,14 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
    Make sure the same outputted files are copied to both your client and server hosting locations.
 
-3. **Build QUIC binaries:**
+4. **Build QUIC binaries:**
    ```bash
    cd src/quic
    cargo build --release
    cd ..
    ```
 
-4. **Configure the system:**
+5. **Configure the system:**
    - Edit [config/client_config.yaml](config/client_config.yaml) for client-side settings
    - Edit [config/server_config_gcloud.yaml](config/server_config_gcloud.yaml) for server-side settings
    - Edit [config/quic_config_client.yaml](config/quic_config_client.yaml) for QUIC transport settings
@@ -194,6 +208,7 @@ IMPORTANT: THE ORDERING OF THE FOLLOWING STEPS IS IMPORTANT (tl;dr it's due to a
 
 ## Documentation
 
+- **[Model Setup & Reference](docs/MODELS.md)** - EfficientDet model download, configuration, and inference details
 - **[System Architecture](docs/ARCHITECTURE.md)** - Detailed technical architecture, problem setup, bandwidth solver, and end-to-end walkthrough
 - **[Configuration Guide](docs/CONFIGURATION.md)** - Complete configuration file reference
 - **[Experiment Logging](docs/LOGGING.md)** - Parquet output file formats and logging reference
