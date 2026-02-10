@@ -272,6 +272,11 @@ class ModelServer:
             if not mock_path.exists():
                 raise ConfigurationError(f"Mock inference output file not found: {mock_path}")
             self.mock_result = np.fromfile(str(mock_path), dtype=np.float32)
+
+            # TODO: use actual model benchmarks to tune this magic number.
+            mock_sleep_time = .50 # sleep for 50 ms
+            time.sleep(mock_sleep_time)
+
             LOGGER.info("ModelServer %d: Mock mode enabled, loaded mock output from %s (shape=%s)",
                         self.service_id, mock_path, self.mock_result.shape)
         else:
