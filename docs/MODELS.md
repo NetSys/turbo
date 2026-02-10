@@ -51,7 +51,7 @@ unzip av-models.zip -d ~/av-models
 
 ### Expected Directory Structure
 
-After extraction, the checkpoint files should be organized as follows:
+After extraction, the checkpoint files should be organized as follows. Note that the `version_N/` directory varies per model (reflecting the training run used to produce the best checkpoint):
 
 ```
 av-models/

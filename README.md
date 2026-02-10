@@ -98,6 +98,7 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Python 3.10; preferably via a user installation using [Anaconda](https://anaconda.org/), specifically the [`Miniconda3-py310_25.11.1-1` release version on this page](https://repo.anaconda.com/miniconda/)
 - CUDA-capable GPU (tested on H100, A100)
 - PyTorch 2.0+
+- Rust 1.70+ (for QUIC transport)
 - Fine-tuned EfficientDet model checkpoints (see [Model Setup](#model-setup) below)
 
 ### Installation
@@ -137,6 +138,7 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
    cargo build --release
    cd ..
    ```
+   You may install the latest version of Rust [here](https://rust-lang.org/tools/install/).
 
 5. **Configure the system:**
    - Edit [config/client_config.yaml](config/client_config.yaml) for client-side settings
@@ -149,10 +151,27 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **On the server (cloud) side:**
 
-0. Clear all previous zeromq socket files from any previous runs, if they exist. In this example, just remove all contents of the directory containing the zeromq files:
-   ```bash
-      rm ~/experiment2-out/zmq/*
-   ```
+0. Do the following pre-run steps:
+   - If previous runs were done: 
+      - Clear all previous zeromq socket files from any previous runs, if they exist. In this example, just remove all contents of the directory containing the zeromq files:
+         ```bash
+            rm ~/experiment2-out/zmq/*
+         ```
+      - Stash the previous log outputs from any previous runs, if they exist, and make sure the directories for storing the log outputs produced by all parts of this system are empty. 
+   - If this is the first run:
+      - Make output directories to store each of the log outputs for your current run. 
+      - Make output directories to store `ZeroMQ` IPC socket files. 
+      
+      For reference, the author's output directory structure was created as follows:
+
+      ```bash
+         mkdir ~/experiment2-out
+         mkdir ~/experiment2-out/zmq
+         mkdir ~/experiment2-out/client
+         mkdir ~/experiment2-out/server
+         mkdir ~/experiment2-out/quic-client-out
+         mkdir ~/experiment2-out/quic-server-out
+      ```  
 
 1. Start the QUIC server:
    ```bash
@@ -170,21 +189,27 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **On the client (AV) side:**
 
-0. Do the following prerequisites:
-   - Allow ping requests (our PingHandler module needs to send pings from user-land):
-      ```bash 
-         sudo sysctl net.ipv4.ping_group_range='0 2147483647'
+0. Do the following pre-run steps:
+   - If previous runs were done:
+      - Clear all previous zeromq socket files from any previous runs, if they exist. In this example, just remove all contents of the directory containing the zeromq files:
+      ```bash
+         rm ~/experiment2-out/zmq/*
       ```
-   - Clear all previous zeromq socket files from any previous runs, if they exist. In this example, just remove all contents of the directory containing the zeromq files:
-   ```bash
-      rm ~/experiment2-out/zmq/*
-   ```
+      - Stash the previous log outputs from any previous runs, if they exist, and make sure the directories for storing the log outputs produced by all parts of this system are empty. 
 
-
-IMPORTANT: THE ORDERING OF THE FOLLOWING STEPS IS IMPORTANT (tl;dr it's due to a behaviour in ZeroMQ).
+   - If this is the first run:
+      - Allow ping requests (our PingHandler module needs to send pings from user-land):
+         ```bash 
+            sudo sysctl net.ipv4.ping_group_range='0 2147483647'
+         ```
+      - Make output directories to store each of the log outputs for your current run. 
+      - Make output directories to store `ZeroMQ` IPC socket files. 
+      
+**IMPORTANT:** The ordering of the following steps matters due to a behavior in ZeroMQ socket binding. See [docs/IPC.md](docs/IPC.md) for details.
 
 1. Start the client processes (in a separate terminal):
    ```bash
+   cd src/python
    python client_main.py -c ../../config/client_config.yaml
    ```
 
@@ -270,8 +295,8 @@ turbo/
 Planned features and improvements, in addition to accepted GitHub Issues/PRs:
 
 - [ ] Docker deployment configuration
-- [ ] Graceful termination of python services
-- [ ] Graceful handling of Ctrl-C in rust processes (to kill all zmq sockets and shm files, and avoid parquet data loss)
+- [x] Graceful termination of python services
+- [x] Graceful handling of Ctrl-C in rust processes (to kill all zmq sockets and shm files, and avoid parquet data loss)
 - [ ] Migration to full Rust implementation with Rust Python+numpy bindings;
       - eliminate ZeroMQ sockets and replace with more robust IPC
 - [ ] Camera streams are sometimes laggy and unreliable; migrate from OpenCV and replace with low-latency alternative

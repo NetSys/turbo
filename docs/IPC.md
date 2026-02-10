@@ -185,17 +185,17 @@ This section documents every IPC channel between components. All connections use
 
 All ZMQ sockets use the `ipc://` transport over Unix domain sockets. The base directory is configured as `zmq_pathdir` in the QUIC config and embedded in full paths in the client/server YAML configs.
 
-| Socket Name | Type | Binder | Connector(s) | Payload |
-|-------------|------|--------|---------------|---------|
-| `service{N}-camera-socket` | REQ/REP | CameraStream | Client | Frame request/response metadata |
-| `car-server-outgoing-{N}` | REQ/REP | Client (REQ) | QUIC Client | Image context + SHM size, ACK |
-| `car-server-incoming-{N}` | REQ/REP | QUIC Client (REP) | Client | Result size, ACK |
-| `car-server-bw-service` | REQ/REP | BandwidthAllocator (REP) | QUIC Client | `{bw, rtt}` → `{allocation_map, model_config_map}` |
+| Socket Name | Type | Binder (Role) | Connector (Role) | Payload |
+|-------------|------|---------------|-------------------|---------|
+| `service{N}-camera-socket` | REQ/REP | CameraStream (REP) | Client (REQ) | Frame request/response metadata |
+| `car-server-outgoing-{N}` | REQ/REP | QUIC Client (REP) | Client (REQ) | Image context + SHM size, ACK |
+| `car-server-incoming-{N}` | REQ/REP | Client (REP) | QUIC Client (REQ) | Result size, ACK |
+| `car-server-bw-service` | REQ/REP | BandwidthAllocator (REP) | QUIC Client (REQ) | `{bw, rtt}` → `{allocation_map, model_config_map}` |
 | `main-client-{N}-bw-subscriber` | PUB/SUB | Client (SUB) | BandwidthAllocator (PUB) | Model config string |
 | `ping-handler` | REQ/REP | PingHandler (REP) | BandwidthAllocator (REQ) | `"ping"` → RTT value (ms) |
 | `car-client-diagnostics` | PUB/SUB | MainPlotter (SUB) | Client, BW Allocator, QUIC Client (PUB) | JSON diagnostic messages |
-| `remote-server-outgoing-{N}` | REQ/REP | ModelServer (REP) | QUIC Server | Image size, ACK |
-| `remote-server-incoming-{N}` | REQ/REP | QUIC Server (REP) | ModelServer | Result size, ACK |
+| `remote-server-outgoing-{N}` | REQ/REP | ModelServer (REP) | QUIC Server (REQ) | Image size, ACK |
+| `remote-server-incoming-{N}` | REQ/REP | QUIC Server (REP) | ModelServer (REQ) | Result size, ACK |
 | `client-kill-{N}-switch` | PUB/SUB | Client (SUB) | client_main (PUB) | `"ABORT"` |
 | `camera-kill-{N}-switch` | PUB/SUB | CameraStream (SUB) | client_main (PUB) | `"ABORT"` |
 | `bandwidth-allocator-kill-switch` | PUB/SUB | BandwidthAllocator (SUB) | client_main (PUB) | `"ABORT"` |

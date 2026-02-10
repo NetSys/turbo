@@ -140,7 +140,7 @@ server_config_list:
 
 ---
 
-## 3. QUIC Configuration — `quic/quic_config_asus.yaml` (or `quic_config_gcloud.yaml`, etc.)
+## 3. QUIC Configuration — `config/quic_config_client.yaml` / `config/quic_config_gcloud.yaml`
 
 Configures the QUIC transport layer (Rust binaries: `quic_client` and `quic_server`).
 
@@ -153,6 +153,9 @@ junk_tx_loop_interval_ms: 100                  # Junk service transmission inter
 logging_interval_ms: 500                       # Network stat logging interval
 bw_update_interval_ms: 500                     # Bandwidth refresh loop interval
 bw_polling_interval_ms: 200                    # How often BandwidthAllocator polls for updates
+init_allocation: 100000000.0                   # Initial per-service bandwidth allocation (bytes/sec) before first solver run
+max_junk_payload_Mb: 0.5                       # Junk service bandwidth limit (Mb/s), not payload size per send
+junk_restart_interval_ms: 500                  # Interval before restarting junk service transmission after idle
 ```
 
 - **`zmq_pathdir`**: All ZMQ socket names in the client/server YAML files must start with `ipc://<zmq_pathdir>/`.
