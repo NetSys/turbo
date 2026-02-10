@@ -42,3 +42,12 @@ bandwidth_allocation/.DS_Store
 **/*.key
 **/*.csr
 **/*.pem
+
+
+**/.venv/
+**/venv/
+**/.env
+**/*.egg-info/
+**/build/
+**/dist/
+

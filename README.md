@@ -6,7 +6,7 @@ This repository is the official codebase for the following [NINeS 2026](https://
 [**TURBO: Utility-Aware Bandwidth Allocation for Cloud-Augmented Autonomous Control.**](https://nines-conference.org/papers/p018-Schafhalter.pdf)
 Peter Schafhalter∗, Alexander Krentsel∗, Hongbo Wei, Joseph E. Gonzalez, Sylvia Ratnasamy (UC Berkeley), Scott Shenker (UC Berkeley and ICSI), Ion Stoica (UC Berkeley).
 
-For a talk given on this research project, see this [video presentation](https://vimeo.com/showcase/NINeS?video=1161958995).
+For a talk given on this research project, see this [video presentation](https://www.youtube.com/watch?v=s0t4W24dEN8).
 
 
 This repository contains a research prototype system that optimizes object detection accuracy for autonomous vehicles by dynamically allocating bandwidth and selecting model configurations across multiple perception services based on real-time network conditions.
@@ -30,12 +30,19 @@ This system solves that problem through:
 **Key Features:**
 
 ✅ **Multi-camera support** — Simultaneous perception from multiple USB cameras (FRONT, FRONT_LEFT, FRONT_RIGHT)
+
 ✅ **LP-based bandwidth allocation** — Utility optimization solver runs every 500ms to maximize detection accuracy
+
 ✅ **High-performance QUIC transport** — s2n-quic (Rust) with BBR congestion control for efficient network utilization
+
 ✅ **LIFO queue management** — Prioritizes fresh frames, dropping stale data to meet latency SLOs
+
 ✅ **Zero-copy IPC** — Shared memory + ZeroMQ for efficient data transfer between components
+
 ✅ **Adaptive model selection** — Dynamically switches between 5 EfficientDet variants (D1-D7x) and compression strategies
+
 ✅ **Real-time monitoring** — Web dashboard with bandwidth allocation, service status, and network utilization plots
+
 ✅ **Comprehensive logging** — Structured Parquet output for experiment analysis and reproducibility
 
 ## System Architecture
