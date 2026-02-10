@@ -11,7 +11,6 @@ PingSpillableStore for post-experiment analysis.
 import logging
 from multiprocessing import Lock
 from pathlib import Path
-import signal
 import polars as pl
 import time
 from pydantic import BaseModel, field_validator
@@ -38,6 +37,7 @@ class PingHandlerConfig(BaseModel):
     max_entries: int
     thread_concurrency: int
     bidirectional_zmq_sockname: str
+    zmq_kill_switch_sockname: str
 
     @field_validator('max_entries', 'thread_concurrency')
     @classmethod
@@ -113,6 +113,8 @@ class PingHandler:
     """
 
     def __init__(self, ping_handler_config: PingHandlerConfig) -> None:
+        self._is_cleaned_up = False
+
         self.spillable_store = PingSpillableStore(
             ping_handler_config.max_entries, Path(ping_handler_config.ping_savedir)
         )
@@ -129,33 +131,49 @@ class PingHandler:
         self.curr_rtt = DEFAULT_FALLBACK_RTT_SECONDS  # Initialize with fallback RTT
         self.curr_rtt_query_time = time.time()
 
+        self.kill_switch = self.context.socket(zmq.SUB)
+        self.kill_switch.setsockopt_string(zmq.SUBSCRIBE, "")
+        self.kill_switch.bind(ping_handler_config.zmq_kill_switch_sockname)
+
         self.is_terminated = False
 
         self.dst_ip = ping_handler_config.dst_ip
 
-        LOGGER.info("PingHandler initialized: dst_ip=%s", self.dst_ip)
+        LOGGER.info("PingHandler initialized: dst_ip=%s, kill_switch=%s",
+                     self.dst_ip, ping_handler_config.zmq_kill_switch_sockname)
 
     def cleanup(self) -> None:
         """Clean up all resources including ZMQ socket and context.
 
         This method should be called during shutdown to ensure proper resource cleanup.
-        Closes the ZMQ socket and terminates the ZMQ context.
+        Flushes any buffered data to Parquet, closes the ZMQ socket, and terminates
+        the ZMQ context.
+        Guards each resource with hasattr to handle partially-initialized objects.
         """
+        if self._is_cleaned_up:
+            return
+        self._is_cleaned_up = True
+
         LOGGER.info("PingHandler: Starting cleanup of resources")
 
-        # Close ZMQ socket
-        try:
-            self.bidirectional_zmq_socket.close(linger=0)
-            LOGGER.debug("PingHandler: ZMQ socket closed")
-        except Exception as e:
-            LOGGER.error("PingHandler: Error closing ZMQ socket: %s", e)
+        if hasattr(self, 'spillable_store'):
+            try:
+                self.spillable_store.write_to_disk()
+            except Exception as e:
+                LOGGER.error("PingHandler: Error flushing spillable store: %s", e)
 
-        # Terminate ZMQ context
-        try:
-            self.context.term()
-            LOGGER.debug("PingHandler: ZMQ context terminated")
-        except Exception as e:
-            LOGGER.error("PingHandler: Error terminating ZMQ context: %s", e)
+        for attr in ('bidirectional_zmq_socket', 'kill_switch'):
+            try:
+                if hasattr(self, attr):
+                    getattr(self, attr).close(linger=0)
+            except Exception as e:
+                LOGGER.error("PingHandler: Error closing %s: %s", attr, e)
+
+        if hasattr(self, 'context'):
+            try:
+                self.context.term()
+            except Exception as e:
+                LOGGER.error("PingHandler: Error terminating ZMQ context: %s", e)
 
         LOGGER.info("PingHandler: Resource cleanup complete")
 
@@ -194,7 +212,7 @@ class PingHandler:
             if ping_res is None or ping_res is False:
                 ping_failure_count += 1
                 self.curr_rtt = DEFAULT_FALLBACK_RTT_SECONDS  # Use conservative fallback
-                if ping_failure_count % 10 == 1:  # Log every 10th failure to avoid spam
+                if ping_failure_count % 5 == 1:  # Log every 5th failure to avoid spam
                     LOGGER.warning(
                         "Ping failed to %s (failure count: %d): result=%s. Using fallback RTT=%.1fs",
                         self.dst_ip,
@@ -214,9 +232,8 @@ class PingHandler:
 
             self.curr_rtt_query_time = start_time
 
-            # Log RTT measurement to Parquet (async via thread pool)
-            self.thread_pool_manager.submit(
-                self.spillable_store.append_record,
+            # Log RTT measurement to Parquet
+            self.spillable_store.append_record(
                 self.curr_rtt_query_time,
                 self.curr_rtt,
             )
@@ -232,8 +249,6 @@ class PingHandler:
         - Request value -1: terminate gracefully
         - Invalid requests are logged and ignored
         """
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
-
         # Start background ping refresh loop in thread pool
         self.thread_pool_manager.submit(PingHandler.refresh_loop, self)
 
@@ -243,6 +258,18 @@ class PingHandler:
         while True:
             if self.thread_pool_manager.check_due():
                 self.thread_pool_manager.check_pending()
+
+            if self.kill_switch.poll(timeout=1):
+                self.kill_switch.recv()
+                LOGGER.info(
+                    "PingHandler received kill switch signal - shutting down (served %d requests)",
+                    request_count
+                )
+                self.is_terminated = True
+                self.thread_pool_manager.await_all()
+                self.cleanup()
+                LOGGER.info("PingHandler shutdown complete")
+                return
 
             if not self.bidirectional_zmq_socket.poll(timeout=100):
                 continue
@@ -269,7 +296,6 @@ class PingHandler:
                 )
                 self.is_terminated = True
                 self.thread_pool_manager.await_all()
-                self.spillable_store.write_to_disk()
                 self.cleanup()
                 LOGGER.info("PingHandler shutdown complete")
                 return

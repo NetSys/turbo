@@ -98,6 +98,20 @@ class ModelError(AVBandwidthError):
     pass
 
 
+class GracefulShutdown(AVBandwidthError):
+    """Process received a kill signal during initialization.
+
+    Raised when:
+    - A kill switch signal is detected during a blocking __init__ handshake wait
+      (e.g., Client or ModelServer waiting for QUIC peer to connect)
+
+    This is NOT an error — it indicates a normal shutdown path. The run_* wrapper
+    functions in client_main.py and server_main.py catch this exception and return
+    normally so that the Pool's error_callback is not triggered.
+    """
+    pass
+
+
 class AllocationError(AVBandwidthError):
     """Bandwidth allocation solver failure.
 

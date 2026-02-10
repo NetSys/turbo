@@ -365,6 +365,41 @@ In all failure cases, the system self-recovers: the Client increments its `conte
 
 7. The **web frontend** subscribes to diagnostic ZMQ messages and renders real-time matplotlib plots (bandwidth allocation, service status, network utilization) via a Flask + WebSocket dashboard.
 
+## Graceful Shutdown
+
+### Why ZMQ Kill Switches Instead of SIGINT
+
+The system uses **ZMQ PUB/SUB kill-switch sockets** for graceful shutdown rather than relying on SIGINT (Ctrl-C) propagation to child processes. Each orchestrator (`client_main.py`, `server_main.py`) creates ZMQ PUB sockets and, on SIGINT, broadcasts an `"ABORT"` message to all child processes. Each child process ignores SIGINT entirely (`signal.SIG_IGN` is set before the constructor runs) and instead polls a ZMQ SUB socket for the kill signal.
+
+This design is motivated by three problems with SIGINT-based shutdown:
+
+1. **ZMQ REQ/REP state machine corruption.** ZMQ REQ/REP sockets enforce a strict alternating send-recv-send-recv protocol. If a `KeyboardInterrupt` fires while a process is between a send and a recv (e.g., after sending a request but before receiving the reply), the socket enters an invalid state. Any subsequent send or recv call on that socket will raise `zmq.error.ZMQError`. This makes it impossible to perform a clean shutdown that involves communicating over the same socket — for example, the BandwidthAllocator needs to send a `-1` termination sentinel to PingHandler before shutting down.
+
+2. **Interruption at arbitrary points.** SIGINT can arrive during any blocking operation — `pickle.dumps()`, shared memory writes, Parquet file flushes, or even mid-frame in `cv2.VideoCapture.read()`. This can produce corrupted output files, partially-written shared memory regions, or leaked POSIX SHM segments.
+
+3. **Non-deterministic cross-process timing.** With SIGINT, there is no guarantee about the order in which child processes receive and handle the signal. One process might clean up and close a shared ZMQ socket while another is still trying to use it. The kill-switch approach ensures each process detects the signal at a well-defined point in its main loop (the `kill_switch.poll()` call), guaranteeing that all in-flight operations complete before cleanup begins.
+
+### Shutdown Sequence
+
+**Client side** (`client_main.py`):
+
+1. User presses Ctrl-C → `client_main` catches SIGINT in its signal handler.
+2. `client_main` sends `"ABORT"` on all kill-switch PUB sockets (one per CameraDataStream, Client, BandwidthAllocator, and PingHandler).
+3. Each child process detects the signal on its next `kill_switch.poll()` iteration.
+4. Each child flushes accumulated data to Parquet files, closes ZMQ sockets (with `linger=0` to avoid blocking), releases hardware resources (cameras, SHM), and exits.
+5. `client_main` waits for all `AsyncResult` handles to complete, then exits.
+
+**Server side** (`server_main.py`):
+
+1. User presses Ctrl-C → `server_main` catches SIGINT.
+2. `server_main` sends `"ABORT"` on each ModelServer's kill-switch PUB socket.
+3. Each ModelServer detects the signal, flushes Parquet logs, closes ZMQ sockets and SHM regions, and exits.
+4. `server_main` waits for all processes to complete, then exits.
+
+### SIGINT Suppression in Child Processes
+
+Each child process sets `signal.signal(signal.SIGINT, signal.SIG_IGN)` **before** its constructor runs (in the `run_*` wrapper function). This is important because several constructors block on ZMQ recv calls (e.g., `Client.__init__` waits for the first bandwidth allocation from QUIC). If SIGINT were not suppressed, a Ctrl-C during this blocking phase would raise `KeyboardInterrupt` inside the constructor, before `main_loop()` ever runs — meaning the process would crash without any cleanup logic executing.
+
 ---
 
 For more information on configuration files, logging output, running the system, and the full directory structure, see the [main README](../README.md).

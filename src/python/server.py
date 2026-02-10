@@ -22,7 +22,6 @@ types exchanged between the client and server through the QUIC transport layer.
 from multiprocessing import Lock, shared_memory
 from pathlib import Path
 import pickle
-import signal
 import time
 from typing import List
 import effdet
@@ -44,7 +43,7 @@ from model_server.effdet_inference import (
 )
 from util.spillable_store import SpillableStore
 from util.thread_pool_manager import ThreadPoolManager
-from exceptions import ConfigurationError
+from exceptions import ConfigurationError, GracefulShutdown
 
 LOGGER = logging.getLogger("model_server")
 
@@ -214,6 +213,7 @@ class ModelServer:
 
     def __init__(self, config: ModelServerConfig) -> None:
         self.service_id = config.service_id
+        self._is_cleaned_up = False
         self.spillable_store = ModelServerSpillableStore(
             config.max_entries, config.service_id, config.server_log_savedir
         )
@@ -239,13 +239,25 @@ class ModelServer:
         self.incoming_zmq_socket = self.context.socket(zmq.REP)
         self.incoming_zmq_socket.bind(config.incoming_zmq_sockname)
 
+        # Create kill switch early so we can check it during the handshake wait
+        self.zmq_kill_switch = self.context.socket(zmq.SUB)
+        self.zmq_kill_switch.setsockopt_string(zmq.SUBSCRIBE, "")
+        self.zmq_kill_switch.bind(config.zmq_kill_switch_sockname)
+
         LOGGER.info(
             "ModelServer %d: Python waiting for Rust QUIC server handshake",
             self.service_id
         )
 
-        self.incoming_zmq_socket.recv_string()
-        self.incoming_zmq_socket.send_string("hello")
+        while True:
+            if self.incoming_zmq_socket.poll(timeout=1000):
+                self.incoming_zmq_socket.recv_string()
+                self.incoming_zmq_socket.send_string("hello")
+                break
+            if self.zmq_kill_switch.poll(timeout=0):
+                LOGGER.info("ModelServer %d: Kill signal received during handshake wait, exiting", self.service_id)
+                self.cleanup()
+                raise GracefulShutdown(f"ModelServer {self.service_id}: Kill signal received during handshake")
 
         self.outgoing_zmq_socket = self.context.socket(zmq.REQ)
         self.outgoing_zmq_socket.connect(config.outgoing_zmq_sockname)
@@ -253,10 +265,6 @@ class ModelServer:
         LOGGER.info("ModelServer %d: QUIC handshake complete", self.service_id)
 
         self.torch_model_map = create_torch_model_map(config, config.device)
-
-        self.zmq_kill_switch = self.context.socket(zmq.SUB)
-        self.zmq_kill_switch.setsockopt_string(zmq.SUBSCRIBE, "")
-        self.zmq_kill_switch.bind(config.zmq_kill_switch_sockname)
 
         self.is_terminated = False
 
@@ -272,55 +280,53 @@ class ModelServer:
         """Clean up all resources including ZMQ sockets, shared memory, and GPU memory.
 
         This method should be called during shutdown to ensure proper resource cleanup.
-        Closes all ZMQ sockets, terminates the ZMQ context, releases shared memory,
-        and clears GPU memory used by loaded models.
+        Flushes any buffered data to Parquet, closes all ZMQ sockets, terminates the
+        ZMQ context, and releases shared memory.
+        Guards each resource with hasattr to handle partially-initialized objects.
         """
+        if self._is_cleaned_up:
+            return
+        self._is_cleaned_up = True
+
         LOGGER.info("ModelServer %d: Starting cleanup of resources", self.service_id)
 
-        # Close all ZMQ sockets
-        try:
-            self.incoming_zmq_socket.close(linger=0)
-            self.outgoing_zmq_socket.close(linger=0)
-            self.zmq_kill_switch.close(linger=0)
-            LOGGER.debug("ModelServer %d: ZMQ sockets closed", self.service_id)
-        except Exception as e:
-            LOGGER.error("ModelServer %d: Error closing ZMQ sockets: %s", self.service_id, e)
+        # Flush buffered data to disk before closing any resources
+        if hasattr(self, 'spillable_store'):
+            try:
+                self.spillable_store.write_to_disk()
+            except Exception as e:
+                LOGGER.error("ModelServer %d: Error flushing spillable store: %s", self.service_id, e)
 
-        # Terminate ZMQ context
-        try:
-            self.context.term()
-            LOGGER.debug("ModelServer %d: ZMQ context terminated", self.service_id)
-        except Exception as e:
-            LOGGER.error("ModelServer %d: Error terminating ZMQ context: %s", self.service_id, e)
+        # Close all ZMQ sockets individually so partial init doesn't skip remaining cleanup
+        for attr in ('incoming_zmq_socket', 'outgoing_zmq_socket', 'zmq_kill_switch'):
+            try:
+                if hasattr(self, attr):
+                    getattr(self, attr).close(linger=0)
+            except Exception as e:
+                LOGGER.error("ModelServer %d: Error closing %s: %s", self.service_id, attr, e)
+
+        if hasattr(self, 'context'):
+            try:
+                self.context.term()
+            except Exception as e:
+                LOGGER.error("ModelServer %d: Error terminating ZMQ context: %s", self.service_id, e)
 
         # Close and unlink shared memory (created by this process with create=True)
-        try:
-            self.incoming_shm_file.close()
-            self.incoming_shm_file.unlink()
-            LOGGER.debug("ModelServer %d: Incoming shared memory closed and unlinked", self.service_id)
-        except Exception as e:
-            LOGGER.error("ModelServer %d: Error cleaning up incoming shared memory: %s", self.service_id, e)
+        if hasattr(self, 'incoming_shm_file'):
+            try:
+                self.incoming_shm_file.close()
+                self.incoming_shm_file.unlink()
+            except Exception as e:
+                LOGGER.error("ModelServer %d: Error cleaning up incoming shared memory: %s", self.service_id, e)
 
-        try:
-            self.outgoing_shm_file.close()
-            self.outgoing_shm_file.unlink()
-            LOGGER.debug("ModelServer %d: Outgoing shared memory closed and unlinked", self.service_id)
-        except Exception as e:
-            LOGGER.error("ModelServer %d: Error cleaning up outgoing shared memory: %s", self.service_id, e)
+        if hasattr(self, 'outgoing_shm_file'):
+            try:
+                self.outgoing_shm_file.close()
+                self.outgoing_shm_file.unlink()
+            except Exception as e:
+                LOGGER.error("ModelServer %d: Error cleaning up outgoing shared memory: %s", self.service_id, e)
 
-        # Clear GPU memory by deleting model references
-        try:
-            for model_name, profiler in self.torch_model_map.items():
-                del profiler
-            self.torch_model_map.clear()
-            # Force garbage collection and clear CUDA cache
-            import gc
-            gc.collect()
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-            LOGGER.debug("ModelServer %d: GPU memory cleared", self.service_id)
-        except Exception as e:
-            LOGGER.error("ModelServer %d: Error clearing GPU memory: %s", self.service_id, e)
+        # GPU memory is automatically reclaimed by the CUDA driver when the process exits.
 
         LOGGER.info("ModelServer %d: Resource cleanup complete", self.service_id)
 
@@ -344,7 +350,6 @@ class ModelServer:
         5. Serializes and returns detection results
         6. Handles graceful shutdown via kill switch
         """
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
         LOGGER.info("ModelServer %d main loop starting", self.service_id)
 
         while True:
@@ -358,7 +363,6 @@ class ModelServer:
                 )
                 self.is_terminated = True
                 self.thread_pool_manager.await_all()
-                self.spillable_store.write_to_disk()
                 self.cleanup()
                 LOGGER.info("ModelServer %d shutdown complete", self.service_id)
                 return
@@ -522,7 +526,16 @@ class ModelServer:
                 - inference_latency
             )
 
-            self.outgoing_zmq_socket.recv()
+            while True:
+                if self.outgoing_zmq_socket.poll(timeout=1000):
+                    self.outgoing_zmq_socket.recv()
+                    break
+                if self.zmq_kill_switch.poll(timeout=0):
+                    LOGGER.info("ModelServer %d: Kill signal received during ACK wait, shutting down", self.service_id)
+                    self.is_terminated = True
+                    self.thread_pool_manager.await_all()
+                    self.cleanup()
+                    return
 
             ack_latency = (
                 time.perf_counter()

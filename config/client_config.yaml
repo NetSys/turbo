@@ -91,6 +91,7 @@ ping_handler_config:
   max_entries: 100
   thread_concurrency: 5
   bidirectional_zmq_sockname: ipc:///home/hwei/experiment2-out/zmq/ping-handler
+  zmq_kill_switch_sockname: ipc:///home/hwei/experiment2-out/zmq/ping-handler-kill-switch
 
 camera_stream_config_list:
   - camera_id: 1 # FRONT
@@ -102,6 +103,7 @@ camera_stream_config_list:
     camera_stream_shmem_filename: service1-camera-shmem
     shmem_buf_size: *quic-shm-size
     camera_np_size: [1080, 1920, 3]
+    zmq_kill_switch_sockname: ipc:///home/hwei/experiment2-out/zmq/camera-kill-1-switch
   - camera_id: 2 # FRONT LEFT
     camera_savedir: /home/hwei/experiment2-out/client
     usb_id: 4 # TODO: CONFIGURE THIS
@@ -111,6 +113,7 @@ camera_stream_config_list:
     camera_stream_shmem_filename: service2-camera-shmem
     shmem_buf_size: *quic-shm-size
     camera_np_size: [1080, 1920, 3]
+    zmq_kill_switch_sockname: ipc:///home/hwei/experiment2-out/zmq/camera-kill-2-switch
   - camera_id: 3 # FRONT RIGHT
     camera_savedir: /home/hwei/experiment2-out/client
     usb_id: 8 # TODO: CONFIGURE THIS
@@ -120,6 +123,7 @@ camera_stream_config_list:
     camera_stream_shmem_filename: service3-camera-shmem
     shmem_buf_size: *quic-shm-size
     camera_np_size: [1080, 1920, 3]
+    zmq_kill_switch_sockname: ipc:///home/hwei/experiment2-out/zmq/camera-kill-3-switch
 
 main_plotter_config:
 # service 4 is for junk stream

@@ -57,6 +57,10 @@ loggers:
     level: INFO
     handlers: [console]
     propagate: no
+  ping_handler:
+    level: INFO
+    handlers: [console]
+    propagate: no
 root:
   level: NOTSET
   handlers: [console]

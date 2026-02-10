@@ -29,7 +29,6 @@ from PIL import Image
 from model_server.effdet_inference import compress_image
 from util.spillable_store import SpillableStore
 from util.thread_pool_manager import ThreadPoolManager
-import signal
 import functools
 from exceptions import ConfigurationError, ResourceError, NetworkError
 
@@ -46,6 +45,7 @@ class CameraDataStreamConfig(BaseModel):
     camera_stream_shmem_filename: str
     camera_np_size: list[int]
     shmem_buf_size: int = 50 * 1e6
+    zmq_kill_switch_sockname: str
 
 
 class CameraDataRequest(BaseModel):
@@ -139,6 +139,7 @@ class CameraDataStream:
     """Captures frames from USB camera and serves them to Client processes via shared memory."""
 
     def __init__(self, stream_config: CameraDataStreamConfig):
+        self._is_cleaned_up = False
         self.camera_id = stream_config.camera_id
 
         # Initialize USB camera with OpenCV VideoCapture
@@ -165,8 +166,8 @@ class CameraDataStream:
         self.thread_pool_manager = ThreadPoolManager(stream_config.thread_concurrency)
 
         # Set up ZMQ REP socket for Client requests
-        context = zmq.Context()
-        self.bidirectional_zmq_socket = context.socket(zmq.REP)
+        self.context = zmq.Context()
+        self.bidirectional_zmq_socket = self.context.socket(zmq.REP)
         self.bidirectional_zmq_socket.bind(stream_config.bidirectional_zmq_sockname)
         LOGGER.info("CameraDataStream bound to ZMQ socket: %s", stream_config.bidirectional_zmq_sockname)
 
@@ -187,6 +188,12 @@ class CameraDataStream:
             buffer=self.camera_stream_shmem.buf,
         )
 
+        # Set up ZMQ SUB socket for kill switch (graceful shutdown from client_main)
+        self.kill_switch = self.context.socket(zmq.SUB)
+        self.kill_switch.setsockopt_string(zmq.SUBSCRIBE, "")
+        self.kill_switch.bind(stream_config.zmq_kill_switch_sockname)
+        LOGGER.info("CameraDataStream kill switch bound to: %s", stream_config.zmq_kill_switch_sockname)
+
         # Lock to synchronize access to current frame between capture thread and request handler
         self.image_feed_lock = Lock()
 
@@ -203,6 +210,61 @@ class CameraDataStream:
         self.is_terminated = False
 
         LOGGER.info("CameraDataStream initialized successfully for service %d", self.camera_id)
+
+    def cleanup(self) -> None:
+        """Clean up all resources including spillable store, ZMQ sockets, camera, and SHM.
+
+        Flushes any buffered data to Parquet, closes all ZMQ sockets, terminates the
+        ZMQ context, releases the camera device, and closes shared memory.
+        Guards each resource with hasattr to handle partially-initialized objects.
+        """
+        if self._is_cleaned_up:
+            return
+        self._is_cleaned_up = True
+
+        LOGGER.info("CameraDataStream %d: Starting cleanup of resources", self.camera_id)
+
+        if hasattr(self, 'spillable_store'):
+            try:
+                self.spillable_store.write_to_disk()
+            except Exception as e:
+                LOGGER.error("CameraDataStream %d: Error flushing spillable store: %s", self.camera_id, e)
+
+        for attr in ('bidirectional_zmq_socket', 'kill_switch'):
+            try:
+                if hasattr(self, attr):
+                    getattr(self, attr).close(linger=0)
+            except Exception as e:
+                LOGGER.error("CameraDataStream %d: Error closing %s: %s", self.camera_id, attr, e)
+
+        if hasattr(self, 'context'):
+            try:
+                self.context.term()
+            except Exception as e:
+                LOGGER.error("CameraDataStream %d: Error terminating ZMQ context: %s", self.camera_id, e)
+
+        if hasattr(self, 'camera_capture'):
+            try:
+                self.camera_capture.release()
+            except Exception as e:
+                LOGGER.error("CameraDataStream %d: Error releasing camera: %s", self.camera_id, e)
+
+        if hasattr(self, 'camera_stream_shmem'):
+            try:
+                self.camera_stream_shmem.close()
+                self.camera_stream_shmem.unlink()
+            except Exception as e:
+                LOGGER.error("CameraDataStream %d: Error cleaning up shared memory: %s", self.camera_id, e)
+
+        LOGGER.info("CameraDataStream %d: Resource cleanup complete", self.camera_id)
+
+    def __del__(self) -> None:
+        """Destructor to ensure cleanup is called even if not explicitly invoked."""
+        if hasattr(self, 'camera_id'):
+            try:
+                self.cleanup()
+            except Exception as e:
+                print(f"CameraDataStream: Error during __del__ cleanup: {e}")
 
     def refresh_image_loop(self):
         """Background thread that continuously captures frames from the USB camera.
@@ -319,18 +381,31 @@ class CameraDataStream:
 
     def main_loop(self):
         try:
-            signal.signal(signal.SIGINT, signal.SIG_IGN)
             self.thread_pool_manager.submit(CameraDataStream.refresh_image_loop, self)
             LOGGER.info(
                 f"CameraDataStream{self.camera_id} is waiting for first webcam image"
             )
-            while self.curr_image_pil is None:
-                time.sleep(0.5)
+
             LOGGER.info(f"CameraDataStream{self.camera_id} is ready! Listening.")
             while True:
                 if self.thread_pool_manager.check_due():
                     self.thread_pool_manager.check_pending()
 
+                if self.kill_switch.poll(timeout=1):
+                    self.kill_switch.recv()
+                    LOGGER.info(
+                        "CameraDataStream %d received kill switch signal - shutting down",
+                        self.camera_id
+                    )
+                    self.is_terminated = True
+                    self.thread_pool_manager.await_all()
+                    self.cleanup()
+                    return
+                
+                if self.curr_image_pil is None:
+                    time.sleep(0.5)
+                    continue
+                
                 if not self.bidirectional_zmq_socket.poll(timeout=100):
                     continue
 
@@ -343,8 +418,7 @@ class CameraDataStream:
                     )
                     self.is_terminated = True
                     self.thread_pool_manager.await_all()
-                    self.spillable_store.write_to_disk()
-                    self.camera_capture.release()
+                    self.cleanup()
                     return
 
                 if not isinstance(recv_obj, CameraDataRequest):
@@ -400,7 +474,7 @@ class CameraDataStream:
                         )
                         self.is_terminated = True
                         self.thread_pool_manager.await_all()
-                        self.spillable_store.write_to_disk()
+                        self.cleanup()
                         return
 
                     self.bidirectional_zmq_socket.send_pyobj(

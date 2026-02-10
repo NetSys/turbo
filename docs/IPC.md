@@ -59,6 +59,7 @@ This section documents every IPC channel between components. All connections use
 |------|-----------|-------------|---------|-----------|---------|
 | Client | ZMQ REP (bind) | `service{N}-camera-socket` | REQ/REP | Client requests → CameraStream responds | Client sends `CameraDataRequest`, CameraStream responds with `CameraDataResponse` containing frame metadata |
 | Client | SHM (create) | `service{N}-camera-shmem` | Shared read | CameraStream writes, Client reads | Raw camera frame (1080×1920×3 NumPy array) is placed in SHM by the background capture thread; Client reads it after receiving the ZMQ response |
+| client_main | ZMQ SUB (bind) | `camera-kill-{N}-switch` | PUB/SUB | client_main → CameraStream | Receive "ABORT" signal for graceful shutdown |
 
 **Config**: `camera_stream_config_list[N]` in `config/client_config.yaml`
 
@@ -131,6 +132,7 @@ This section documents every IPC channel between components. All connections use
 | Peer | Transport | Socket Name | Pattern | Direction | Purpose |
 |------|-----------|-------------|---------|-----------|---------|
 | BandwidthAllocator | ZMQ REP (bind) | `ping-handler` | REQ/REP | BandwidthAllocator → PingHandler | Responds to RTT queries with the latest ICMP ping measurement to `DST_IP` (the cloud server) |
+| client_main | ZMQ SUB (bind) | `ping-handler-kill-switch` | PUB/SUB | client_main → PingHandler | Receive "ABORT" signal for graceful shutdown |
 
 **Config**: `ping_handler_config` in `config/client_config.yaml`
 
@@ -165,7 +167,9 @@ This section documents every IPC channel between components. All connections use
 | Peer | Transport | Socket Name | Pattern | Direction | Purpose |
 |------|-----------|-------------|---------|-----------|---------|
 | Client (×N) | ZMQ PUB (connect) | `client-kill-{N}-switch` | PUB/SUB | client_main → Client | Sends "ABORT" on SIGINT for graceful per-Client shutdown |
+| CameraStream (×N) | ZMQ PUB (connect) | `camera-kill-{N}-switch` | PUB/SUB | client_main → CameraStream | Sends "ABORT" on SIGINT for graceful per-CameraStream shutdown |
 | BandwidthAllocator | ZMQ PUB (connect) | `bandwidth-allocator-kill-switch` | PUB/SUB | client_main → BandwidthAllocator | Sends "ABORT" on SIGINT for BandwidthAllocator shutdown |
+| PingHandler | ZMQ PUB (connect) | `ping-handler-kill-switch` | PUB/SUB | client_main → PingHandler | Sends "ABORT" on SIGINT for PingHandler shutdown |
 
 ---
 
@@ -193,7 +197,9 @@ All ZMQ sockets use the `ipc://` transport over Unix domain sockets. The base di
 | `remote-server-outgoing-{N}` | REQ/REP | ModelServer (REP) | QUIC Server | Image size, ACK |
 | `remote-server-incoming-{N}` | REQ/REP | QUIC Server (REP) | ModelServer | Result size, ACK |
 | `client-kill-{N}-switch` | PUB/SUB | Client (SUB) | client_main (PUB) | `"ABORT"` |
+| `camera-kill-{N}-switch` | PUB/SUB | CameraStream (SUB) | client_main (PUB) | `"ABORT"` |
 | `bandwidth-allocator-kill-switch` | PUB/SUB | BandwidthAllocator (SUB) | client_main (PUB) | `"ABORT"` |
+| `ping-handler-kill-switch` | PUB/SUB | PingHandler (SUB) | client_main (PUB) | `"ABORT"` |
 | `remote-server-kill-switch-{N}` | PUB/SUB | ModelServer (SUB) | server_main (PUB) | `"ABORT"` |
 
 ## Shared Memory Regions

@@ -55,8 +55,6 @@ LOCAL_UTILITY_TIMESTAMP = 169       # Timestamp index for utility curve lookup
 LOCAL_UTILITY_RTT_MS = 200          # Baseline RTT assumption in milliseconds
 LOCAL_UTILITY_SLO_MS = 200          # Baseline SLO timeout in milliseconds
 
-import signal
-
 LOGGER = logging.getLogger("bandwidth_allocator")
 
 
@@ -111,6 +109,8 @@ class BandwidthAllocator:
     """
 
     def __init__(self, config: BandwidthAllocatorConfig) -> None:
+        self._is_cleaned_up = False
+
         utility_df = read_parquet_data(
             config.parquet_eval_dir, config.model_info_csv_path, window_size=1
         )
@@ -190,30 +190,38 @@ class BandwidthAllocator:
 
         This method should be called during shutdown to ensure proper resource cleanup.
         Closes all ZMQ sockets (including the list of client sockets) and terminates the ZMQ context.
+        Guards each resource with hasattr to handle partially-initialized objects.
         """
+        if self._is_cleaned_up:
+            return
+        self._is_cleaned_up = True
+
         LOGGER.info("BandwidthAllocator: Starting cleanup of resources")
 
-        # Close all ZMQ sockets
-        try:
-            self.outgoing_zmq_diagnostic_socket.close(linger=0)
-            self.bidirectional_zmq_quic_socket.close(linger=0)
-            self.bidirectional_zmq_ping_handler_socket.close(linger=0)
-            self.kill_switch.close(linger=0)
+        for attr in (
+            'outgoing_zmq_diagnostic_socket',
+            'bidirectional_zmq_quic_socket',
+            'bidirectional_zmq_ping_handler_socket',
+            'kill_switch',
+        ):
+            try:
+                if hasattr(self, attr):
+                    getattr(self, attr).close(linger=0)
+            except Exception as e:
+                LOGGER.error("BandwidthAllocator: Error closing %s: %s", attr, e)
 
-            # Close all client sockets in the list
+        if hasattr(self, 'outgoing_zmq_client_socket_list'):
             for client_sock in self.outgoing_zmq_client_socket_list:
-                client_sock.close(linger=0)
+                try:
+                    client_sock.close(linger=0)
+                except Exception as e:
+                    LOGGER.error("BandwidthAllocator: Error closing client socket: %s", e)
 
-            LOGGER.debug("BandwidthAllocator: ZMQ sockets closed")
-        except Exception as e:
-            LOGGER.error("BandwidthAllocator: Error closing ZMQ sockets: %s", e)
-
-        # Terminate ZMQ context
-        try:
-            self.context.term()
-            LOGGER.debug("BandwidthAllocator: ZMQ context terminated")
-        except Exception as e:
-            LOGGER.error("BandwidthAllocator: Error terminating ZMQ context: %s", e)
+        if hasattr(self, 'context'):
+            try:
+                self.context.term()
+            except Exception as e:
+                LOGGER.error("BandwidthAllocator: Error terminating ZMQ context: %s", e)
 
         LOGGER.info("BandwidthAllocator: Resource cleanup complete")
 
@@ -235,7 +243,6 @@ class BandwidthAllocator:
         4. Broadcasts allocation to clients and QUIC layer
         5. Handles graceful shutdown via kill switch
         """
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
         LOGGER.info("BandwidthAllocator main loop starting")
 
         while True:

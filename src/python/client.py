@@ -21,7 +21,6 @@ from multiprocessing import shared_memory
 from pathlib import Path
 import pickle
 import re
-import signal
 from threading import Lock
 from typing import List
 import effdet
@@ -40,7 +39,7 @@ from util.plotting_main import CLIENT_STATUS_UPDATE
 from util.spillable_store import SpillableStore
 from util.thread_pool_manager import ThreadPoolManager
 from accuracy.detection.utils import PredictedBoundingBox2D
-from exceptions import ConfigurationError, NetworkError, ModelError
+from exceptions import ConfigurationError, GracefulShutdown, NetworkError, ModelError
 
 LOGGER = logging.getLogger("client")
 
@@ -307,6 +306,7 @@ class Client:
 
     def __init__(self, config: ClientConfig) -> None:
         self.service_id = config.service_id
+        self._is_cleaned_up = False
         self.spillable_store = ClientSpillableStore(
             config.max_entries, config.service_id, config.client_savedir
         )
@@ -344,10 +344,22 @@ class Client:
         self.quic_rcv_zmq_socket = self.context.socket(zmq.REP)
         self.quic_rcv_zmq_socket.bind(config.quic_rcv_zmq_sockname)
 
+        # Create kill switch early so we can check it during the handshake wait
+        self.quic_kill_switch = self.context.socket(zmq.SUB)
+        self.quic_kill_switch.setsockopt_string(zmq.SUBSCRIBE, "")
+        self.quic_kill_switch.bind(config.zmq_kill_switch_sockname)
+
         LOGGER.info("Client %d: Python waiting for Rust QUIC client handshake", self.service_id)
 
-        self.quic_rcv_zmq_socket.recv_string()
-        self.quic_rcv_zmq_socket.send_string("hello")
+        while True:
+            if self.quic_rcv_zmq_socket.poll(timeout=1000):
+                self.quic_rcv_zmq_socket.recv_string()
+                self.quic_rcv_zmq_socket.send_string("hello")
+                break
+            if self.quic_kill_switch.poll(timeout=0):
+                LOGGER.info("Client %d: Kill signal received during handshake wait, exiting", self.service_id)
+                self.cleanup()
+                raise GracefulShutdown(f"Client {self.service_id}: Kill signal received during handshake")
 
         self.quic_snd_zmq_socket = self.context.socket(zmq.REQ)
         self.quic_snd_zmq_socket.connect(config.quic_snd_zmq_sockname)
@@ -382,58 +394,70 @@ class Client:
             for (model_name, image_size) in config.model_name_imagesize_map.items()
         }
 
-        self.quic_kill_switch = self.context.socket(zmq.SUB)
-        self.quic_kill_switch.setsockopt_string(zmq.SUBSCRIBE, "")
-        self.quic_kill_switch.bind(config.zmq_kill_switch_sockname)
-
     def cleanup(self) -> None:
         """Clean up all resources including ZMQ sockets and shared memory.
 
         This method should be called during shutdown to ensure proper resource cleanup.
-        Closes all ZMQ sockets, terminates the ZMQ context, and releases shared memory.
+        Flushes any buffered data to Parquet, closes all ZMQ sockets, terminates the
+        ZMQ context, and releases shared memory.
+        Guards each resource with hasattr to handle partially-initialized objects.
         """
+        if self._is_cleaned_up:
+            return
+        self._is_cleaned_up = True
+
         LOGGER.info("Client %d: Starting cleanup of resources", self.service_id)
 
-        # Close all ZMQ sockets
-        try:
-            self.camera_bidirectional_zmq_socket.close(linger=0)
-            self.bandwidth_allocation_incoming_zmq_socket.close(linger=0)
-            self.quic_rcv_zmq_socket.close(linger=0)
-            self.quic_snd_zmq_socket.close(linger=0)
-            self.diagnostic_outgoing_zmq_socket.close(linger=0)
-            self.quic_kill_switch.close(linger=0)
-            LOGGER.debug("Client %d: ZMQ sockets closed", self.service_id)
-        except Exception as e:
-            LOGGER.error("Client %d: Error closing ZMQ sockets: %s", self.service_id, e)
+        # Flush buffered data to disk before closing any resources
+        if hasattr(self, 'spillable_store'):
+            try:
+                self.spillable_store.write_to_disk()
+            except Exception as e:
+                LOGGER.error("Client %d: Error flushing spillable store: %s", self.service_id, e)
+
+        # Close all ZMQ sockets individually so partial init doesn't skip remaining cleanup
+        for attr in (
+            'camera_bidirectional_zmq_socket',
+            'bandwidth_allocation_incoming_zmq_socket',
+            'quic_rcv_zmq_socket',
+            'quic_snd_zmq_socket',
+            'diagnostic_outgoing_zmq_socket',
+            'quic_kill_switch',
+        ):
+            try:
+                if hasattr(self, attr):
+                    getattr(self, attr).close(linger=0)
+            except Exception as e:
+                LOGGER.error("Client %d: Error closing %s: %s", self.service_id, attr, e)
 
         # Terminate ZMQ context
-        try:
-            self.context.term()
-            LOGGER.debug("Client %d: ZMQ context terminated", self.service_id)
-        except Exception as e:
-            LOGGER.error("Client %d: Error terminating ZMQ context: %s", self.service_id, e)
+        if hasattr(self, 'context'):
+            try:
+                self.context.term()
+            except Exception as e:
+                LOGGER.error("Client %d: Error terminating ZMQ context: %s", self.service_id, e)
 
         # Close shared memory (camera stream - opened with create=False, so just close)
-        try:
-            self.camera_stream_shmem.close()
-            LOGGER.debug("Client %d: Camera shared memory closed", self.service_id)
-        except Exception as e:
-            LOGGER.error("Client %d: Error closing camera shared memory: %s", self.service_id, e)
+        if hasattr(self, 'camera_stream_shmem'):
+            try:
+                self.camera_stream_shmem.close()
+            except Exception as e:
+                LOGGER.error("Client %d: Error closing camera shared memory: %s", self.service_id, e)
 
         # Close and unlink QUIC shared memory (created by this process with create=True)
-        try:
-            self.quic_snd_shm.close()
-            self.quic_snd_shm.unlink()
-            LOGGER.debug("Client %d: QUIC send shared memory closed and unlinked", self.service_id)
-        except Exception as e:
-            LOGGER.error("Client %d: Error cleaning up QUIC send shared memory: %s", self.service_id, e)
+        if hasattr(self, 'quic_snd_shm'):
+            try:
+                self.quic_snd_shm.close()
+                self.quic_snd_shm.unlink()
+            except Exception as e:
+                LOGGER.error("Client %d: Error cleaning up QUIC send shared memory: %s", self.service_id, e)
 
-        try:
-            self.quic_rcv_shm.close()
-            self.quic_rcv_shm.unlink()
-            LOGGER.debug("Client %d: QUIC receive shared memory closed and unlinked", self.service_id)
-        except Exception as e:
-            LOGGER.error("Client %d: Error cleaning up QUIC receive shared memory: %s", self.service_id, e)
+        if hasattr(self, 'quic_rcv_shm'):
+            try:
+                self.quic_rcv_shm.close()
+                self.quic_rcv_shm.unlink()
+            except Exception as e:
+                LOGGER.error("Client %d: Error cleaning up QUIC receive shared memory: %s", self.service_id, e)
 
         LOGGER.info("Client %d: Resource cleanup complete", self.service_id)
 
@@ -456,7 +480,6 @@ class Client:
         4. Sends inference requests via QUIC or processes locally
         5. Enforces SLO timeouts and handles graceful shutdown
         """
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
         LOGGER.info(f"Client Main {self.service_id} is ready!")
         while True:
             if self.thread_pool_manager.check_due():
@@ -475,7 +498,6 @@ class Client:
                     json.dumps({"plot_id": -1})
                 )
                 self.thread_pool_manager.await_all()
-                self.spillable_store.write_to_disk()
                 self.cleanup()
                 # Note: Bandwidth allocator and plotter are terminated by client_main.py
                 # via their respective kill switches, not by individual clients
