@@ -96,13 +96,13 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ### Prerequisites
 
 **Client (AV) side:**
-- Python 3.10; preferably via a user installation using [Anaconda](https://anaconda.org/), specifically the [`Miniconda3-py310_25.11.1-1` release version on this page](https://repo.anaconda.com/miniconda/)
+- Python 3.10; preferably managed via [uv](https://docs.astral.sh/uv/) (alternatively, via [Anaconda](https://anaconda.org/), specifically the [`Miniconda3-py310_25.11.1-1` release version on this page](https://repo.anaconda.com/miniconda/))
 - Rust 1.70+ (for QUIC transport)
 - USB webcams (or video sources)
 - Linux (tested on Ubuntu 20.04+)
 
 **Server (Cloud) side:**
-- Python 3.10; preferably via a user installation using [Anaconda](https://anaconda.org/), specifically the [`Miniconda3-py310_25.11.1-1` release version on this page](https://repo.anaconda.com/miniconda/)
+- Python 3.10; preferably managed via [uv](https://docs.astral.sh/uv/) (alternatively, via [Anaconda](https://anaconda.org/), specifically the [`Miniconda3-py310_25.11.1-1` release version on this page](https://repo.anaconda.com/miniconda/))
 - CUDA-capable GPU (tested on H100, A100)
 - PyTorch 2.0+
 - Rust 1.70+ (for QUIC transport)
@@ -111,12 +111,20 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Installation
 
-1. **Clone the repository:**
+1. **Clone the repository and install dependencies:**
    ```bash
    git clone https://github.com/NetSys/turbo.git
    cd turbo
+   uv sync
+   ```
+
+   <details>
+   <summary>Alternative: using pip</summary>
+
+   ```bash
    pip install .
    ```
+   </details>
 
 2. <a id="model-setup"></a>**Download fine-tuned EfficientDet model checkpoints:**
 
@@ -135,8 +143,16 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 3. **Generate SSL Keys for QUIC:**
    ```bash
    cd src/quic
+   uv run generate_cert.py
+   ```
+
+   <details>
+   <summary>Alternative: using pip-installed environment</summary>
+
+   ```bash
    python generate_cert.py
    ```
+   </details>
 
    Make sure the same outputted files are copied to both your client and server hosting locations.
 
@@ -192,8 +208,9 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 2. Start the model servers (in a separate terminal):
    ```bash
    cd src/python
-   python server_main.py -c ../../config/server_config_gcloud.yaml
+   uv run server_main.py -c ../../config/server_config_gcloud.yaml
    ```
+   (or `python server_main.py ...` if using a pip-installed environment)
 
 **On the client (AV) side:**
 
@@ -218,14 +235,16 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 1. Start the client processes (in a separate terminal):
    ```bash
    cd src/python
-   python client_main.py -c ../../config/client_config.yaml
+   uv run client_main.py -c ../../config/client_config.yaml
    ```
+   (or `python client_main.py ...` if using a pip-installed environment)
 
 2. Start the web dashboard for real-time monitoring:
    ```bash
    cd src/python/web_frontend
-   python start_web_dashboard.py --config ../../../config/client_config.yaml
+   uv run start_web_dashboard.py --config ../../../config/client_config.yaml
    ```
+   (or `python start_web_dashboard.py ...` if using a pip-installed environment)
    Then open `http://0.0.0.0:5000` in your browser.
 
 

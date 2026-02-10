@@ -1,5 +1,7 @@
 # ML Inference Offloading Web Dashboard
 
+> **Note:** For setup and usage instructions, see the main [README.md](../../../README.md). This document provides supplementary technical details about the web dashboard component.
+
 This web dashboard provides real-time visualization of your ML inference offloading system's performance metrics through a modern web interface.
 
 ## Features
@@ -15,15 +17,17 @@ This web dashboard provides real-time visualization of your ML inference offload
 
 ## Quick Start
 
-1. **Install Dependencies**:
+1. **Install Dependencies** (if using `uv`, dependencies are already installed via `uv sync` from the project root):
    ```bash
+   # Alternative: using pip
    pip install -r web_requirements.txt
    ```
 
 2. **Start the Web Dashboard**:
    ```bash
-   python start_web_dashboard.py
+   uv run start_web_dashboard.py
    ```
+   (or `python start_web_dashboard.py` if using a pip-installed environment)
 
 3. **Open in Browser**:
    Navigate to `http://localhost:5000` in your web browser
@@ -41,13 +45,13 @@ If no config file is found, it uses default settings.
 
 You can specify a custom config file:
 ```bash
-python start_web_dashboard.py --config your_config.yaml
+uv run start_web_dashboard.py --config your_config.yaml
 ```
 
 ### Custom Port/Host
 
 ```bash
-python start_web_dashboard.py --port 8080 --host 127.0.0.1
+uv run start_web_dashboard.py --port 8080 --host 127.0.0.1
 ```
 
 ## How It Works
