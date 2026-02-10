@@ -301,6 +301,7 @@ Planned features and improvements, in addition to accepted GitHub Issues/PRs:
       - eliminate ZeroMQ sockets and replace with more robust IPC
 - [ ] Camera streams are sometimes laggy and unreliable; migrate from OpenCV and replace with low-latency alternative
 - [ ] Camera streams are often miscalibrated w.r.t. brightness/exposure; fix is pending investigation
+- [ ] Logging for some sub-processes is broken and/or unclear in Rust and Python; fix is pending investigation
 
 ## Contributing
 
