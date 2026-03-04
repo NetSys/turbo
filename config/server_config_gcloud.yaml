@@ -38,8 +38,8 @@ server_config_list:
     thread_concurrency: 10
     shm_filesize: *shm-filesize
     zmq_kill_switch_sockname: remote-server-kill-switch-1
-    mock_inference_output_path: null # set to a file path (e.g. example_effdet_d4_output.npz) to skip model loading and return mock detections
-    mock_model_latency_csv_path: null # set to experiment_model_info.csv path to simulate per-model inference latency in mock mode
+    mock_inference_output_path: /home/hwei/turbo/src/python/camera_stream/example_effdet_d4_output.npy # only used when --mock-inference is passed
+    mock_model_latency_csv_path: /home/hwei/turbo/experiment_model_info.csv # only used when --mock-inference is passed
   - service_id: 2
     max_entries: *max-log-entries
     model_metadata_list: *model-list-ref
@@ -51,8 +51,8 @@ server_config_list:
     thread_concurrency: 10
     shm_filesize: *shm-filesize
     zmq_kill_switch_sockname: remote-server-kill-switch-2
-    mock_inference_output_path: null
-    mock_model_latency_csv_path: null
+    mock_inference_output_path: /home/hwei/turbo/src/python/camera_stream/example_effdet_d4_output.npy # only used when --mock-inference is passed
+    mock_model_latency_csv_path: /home/hwei/turbo/experiment_model_info.csv # only used when --mock-inference is passed
   - service_id: 3
     max_entries: *max-log-entries
     model_metadata_list: *model-list-ref
@@ -64,5 +64,5 @@ server_config_list:
     thread_concurrency: 10
     shm_filesize: *shm-filesize
     zmq_kill_switch_sockname: remote-server-kill-switch-3
-    mock_inference_output_path: null
-    mock_model_latency_csv_path: null
+    mock_inference_output_path: /home/hwei/turbo/src/python/camera_stream/example_effdet_d4_output.npy # only used when --mock-inference is passed
+    mock_model_latency_csv_path: /home/hwei/turbo/experiment_model_info.csv # only used when --mock-inference is passed

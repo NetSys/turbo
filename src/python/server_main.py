@@ -54,6 +54,11 @@ if __name__ == "__main__":
         required=True,
         help="path to server config file",
     )
+    parser.add_argument(
+        "--mock-inference",
+        action="store_true",
+        help="enable mock inference mode — skip GPU model loading and return pre-recorded detections from paths in config",
+    )
 
     args = parser.parse_args()
 
@@ -87,6 +92,21 @@ if __name__ == "__main__":
         doc["server_log_savedir"] = str(server_dir)
         for key in ["incoming_zmq_sockname", "outgoing_zmq_sockname", "zmq_kill_switch_sockname"]:
             doc[key] = f"ipc://{zmq_dir / doc[key]}"
+        if not args.mock_inference:
+            doc["mock_inference_output_path"] = None
+            doc["mock_model_latency_csv_path"] = None
+
+    if args.mock_inference:
+        logger.warning(
+            "\n"
+            "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n"
+            "@    WARNING: MOCK INFERENCE MODE IS ENABLED!             @\n"
+            "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n"
+            "All model servers will skip GPU model loading and return\n"
+            "pre-recorded detection results instead of running inference.\n"
+            "This is intended for testing only.\n"
+            "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@"
+        )
 
     logger.info("experiment starting.")
 
@@ -103,8 +123,9 @@ if __name__ == "__main__":
     num_server_processes = len(config_doc["server_config_list"])
     logger.info("Initializing process pool with %d ModelServer processes", num_server_processes)
 
-    # track the original signint_handler to restore it later.
+    # track the original signal handlers to restore them later.
     original_sigint_handler = signal.getsignal(signal.SIGINT)
+    original_sigterm_handler = signal.getsignal(signal.SIGTERM)
 
     zmq_context = zmq.Context()
     with Pool(processes=num_server_processes) as pool:
@@ -127,6 +148,7 @@ if __name__ == "__main__":
             signal_exit = True
 
         signal.signal(signal.SIGINT, signal_handler)
+        signal.signal(signal.SIGTERM, signal_handler)
 
         # Phase 1: Create all configs and kill switches before starting any processes.
         # This ensures err_callback can send ABORT to all processes if one fails early.
@@ -205,6 +227,7 @@ if __name__ == "__main__":
 
         logger.info("Pool will exit. If needed, press Ctrl-C again to terminate the program finally.")
         signal.signal(signal.SIGINT, original_sigint_handler)
+        signal.signal(signal.SIGTERM, original_sigterm_handler)
 
     for ks in kill_switches:
         ks.close(linger=0)

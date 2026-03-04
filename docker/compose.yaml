@@ -1,0 +1,272 @@
+services:
+  rust_base:
+    profiles: ['client', 'server']
+    build:
+      context: ..
+      dockerfile: ./docker/Dockerfile_turbo_rust_base
+      args:
+        APP_NAME_LIST: "client,server"
+        SSL_CERT_PATH: ${SSL_CERT_PATH}
+        SSL_KEY_PATH: ${SSL_KEY_PATH}
+    develop:
+      watch:
+        - action: rebuild
+          path: ./src/quic/quic_conn
+        - action: rebuild
+          path: ./src/quic/quic_server
+        - action: rebuild
+          path: ./src/quic/quic_client
+        - action: rebuild
+          path: ./src/quic/Cargo.toml
+        - action: rebuild
+          path: ./src/quic/Cargo.lock
+        - action: rebuild
+          path: ${SSL_KEY_PATH}
+        - action: rebuild
+          path: ${SSL_CERT_PATH}
+        - action: rebuild
+          path: ./docker
+
+  python_base:
+    profiles: ['client', 'server']
+    build:
+      context: ..
+      dockerfile: ./docker/Dockerfile_turbo_python_base
+    develop:
+      watch:
+        - action: rebuild
+          path: ./uv.lock
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: sync
+          path: ./src/python
+          target: /app/src/python
+          ignore:
+            - .venv/
+        - action: rebuild
+          path: ./docker
+  
+  quic_client:
+    profiles: ['client']
+    # Use tini as PID 1 so Docker's SIGTERM is forwarded to the actual process.
+    # Without init, our process would be PID 1, and the Linux kernel silently
+    # drops signals with default handlers for PID 1 — causing the process to
+    # ignore SIGTERM and get SIGKILL'd after the grace period.
+    init: true
+    ipc: host
+    stop_grace_period: 30s
+    depends_on:
+      client_python_monitor:
+        condition: service_healthy
+    build:
+      context: ..
+      target: final
+      dockerfile: ./docker/Dockerfile_turbo_quic_binary
+      args:
+        APP_NAME: "client"
+        QUIC_BIND_ADDR: ${QUIC_CLIENT_REMOTE_ADDR}
+        GID: ${HOST_GID}
+        UID: ${HOST_UID}
+      additional_contexts:
+        base_image: "service:rust_base"
+    environment:
+      RUST_LOG: ${RUST_LOG}
+      RUST_BACKTRACE: ${RUST_BACKTRACE}
+    volumes:
+      - type: bind
+        source: ${QUIC_DOCKER_CLIENT_CONFIG_PATH}
+        target: /app/quic_config.yaml
+        read_only: true
+      - type: bind
+        source: ${EXPERIMENT_OUTPUT_DIR}
+        target: /app/experiment2-out
+      - zmq_client:/app/zmq-out
+      - health_signals:/health
+    networks:
+      - quic_net
+
+  quic_server:
+    profiles: ['server']
+    init: true
+    ipc: host
+    stop_grace_period: 30s
+    build:
+      context: ..
+      target: final
+      dockerfile: ./docker/Dockerfile_turbo_quic_binary
+      args:
+        APP_NAME: "server"
+        QUIC_BIND_ADDR: ${QUIC_SERVER_ADDR}
+        GID: ${HOST_GID}
+        UID: ${HOST_UID}
+      additional_contexts:
+        base_image: "service:rust_base"
+    environment:
+      RUST_LOG: ${RUST_LOG}
+      RUST_BACKTRACE: ${RUST_BACKTRACE}
+    volumes:
+      - type: bind
+        source: ${QUIC_DOCKER_SERVER_CONFIG_PATH}
+        target: /app/quic_config.yaml
+        read_only: true
+      - type: bind
+        source: ${EXPERIMENT_OUTPUT_DIR}
+        target: /app/experiment2-out
+      - zmq_server:/app/zmq-out
+    ports:
+      - "${QUIC_SERVER_PORT}:${QUIC_SERVER_PORT}/udp"
+
+  client_python_main:
+    profiles: ['client']
+    init: true
+    ipc: host
+    stop_grace_period: 30s
+    build:
+      context: ..
+      target: final
+      dockerfile: ./docker/Dockerfile_turbo_python_binary
+      additional_contexts:
+        base_image: "service:python_base"
+      args:
+        EXECUTABLE_DIR: ./src/python
+        EXECUTABLE_NAME: client_main.py
+        GID: ${HOST_GID}
+        UID: ${HOST_UID}
+    volumes:
+      - health_signals:/health
+      - type: bind
+        source: ${PYTHON_DOCKER_CLIENT_CONFIG_PATH}
+        target: /app/python_config.yaml
+        read_only: true
+      - type: bind
+        source: ${DOCKER_LOG_CONFIG_PATH}
+        target: /app/logging_config.yaml
+        read_only: true
+      - type: bind
+        source: ${EXPERIMENT_OUTPUT_DIR}
+        target: /app/experiment2-out
+      - zmq_client:/app/zmq-out
+      - type: bind
+        source: ${MODEL_FULL_EVAL_DIR}
+        target: /app/full-eval
+        read_only: true
+      - type: bind
+        source: ${EXPERIMENT_MODEL_INFO_PATH}
+        target: /app/experiment_model_info.csv
+        read_only: true
+      - type: bind
+        source: ${MOCK_EFFDET_INPUT_PATH}
+        target: /app/mock_webcam_image.jpg
+        read_only: true
+    command: >
+      bash -c 'cd src/python && exec python client_main.py -c /app/python_config.yaml -s ${QUIC_CLIENT_REMOTE_ADDR} ${MOCK_CAMERA:+--mock-camera}'
+    healthcheck:
+      test: ["CMD", "test", "-f", "/health/client_main_ready"]
+      interval: 2s
+      timeout: 3s
+      start_period: 30s
+      retries: 30
+  server_python_main:
+    profiles: ['server']
+    init: true
+    ipc: host
+    stop_grace_period: 30s
+    build:
+      context: ..
+      target: final
+      dockerfile: ./docker/Dockerfile_turbo_python_binary
+      additional_contexts:
+        base_image: "service:python_base"
+      args:
+        EXECUTABLE_DIR: ./src/python
+        EXECUTABLE_NAME: server_main.py
+        GID: ${HOST_GID}
+        UID: ${HOST_UID}
+    volumes:
+      - type: bind
+        source: ${PYTHON_DOCKER_SERVER_CONFIG_PATH}
+        target: /app/python_config.yaml
+        read_only: true
+      - type: bind
+        source: ${DOCKER_LOG_CONFIG_PATH}
+        target: /app/logging_config.yaml
+        read_only: true
+      - type: bind
+        source: ${EXPERIMENT_OUTPUT_DIR}
+        target: /app/experiment2-out
+      - zmq_server:/app/zmq-out
+      - type: bind
+        source: ${EFFDET_MODELS_DIR}
+        target: /app/av-models
+        read_only: true
+      - type: bind
+        source: ${EXPERIMENT_MODEL_INFO_PATH}
+        target: /app/experiment_model_info.csv
+        read_only: true
+      - type: bind
+        source: ${MOCK_EFFDET_OUTPUT_PATH}
+        target: /app/example_effdet_d4_output.npy
+        read_only: true
+    command: >
+      bash -c 'cd src/python && exec python server_main.py -c /app/python_config.yaml ${MOCK_INFERENCE:+--mock-inference}'
+  client_python_monitor:
+    profiles: ['client']
+    init: true
+    ipc: host
+    stop_grace_period: 30s
+    depends_on:
+      client_python_main:
+        condition: service_healthy
+    build:
+      context: ..
+      target: final
+      dockerfile: ./docker/Dockerfile_turbo_python_binary
+      additional_contexts:
+        base_image: "service:python_base"
+      args:
+        EXECUTABLE_DIR: ./src/python/web_frontend
+        EXECUTABLE_NAME: start_web_dashboard.py
+        GID: ${HOST_GID}
+        UID: ${HOST_UID}
+    volumes:
+      - health_signals:/health
+      - type: bind
+        source: ${PYTHON_DOCKER_CLIENT_CONFIG_PATH}
+        target: /app/python_config.yaml
+        read_only: true
+      - type: bind
+        source: ${EXPERIMENT_OUTPUT_DIR}
+        target: /app/experiment2-out
+      - zmq_client:/app/zmq-out
+    ports:
+      - "${DASHBOARD_PORT}:5000"
+    healthcheck:
+      test: ["CMD", "test", "-f", "/health/monitor_ready"]
+      interval: 2s
+      timeout: 3s
+      start_period: 30s
+      retries: 30
+networks:
+  quic_net:
+    ipam:
+      config:
+        - subnet: 10.64.89.0/24
+          gateway: 10.64.89.1
+volumes:
+  health_signals:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+  zmq_client:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+  zmq_server:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+
+

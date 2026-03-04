@@ -91,7 +91,168 @@ Running on a GPU-equipped cloud instance (e.g., H100):
 
 For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Quick Start
+## Quick Start (Docker with Pre-Built Images) — Recommended
+
+The recommended way to run TURBO is with Docker using pre-built container images published on [DockerHub](https://hub.docker.com/u/hbwei). The Docker setup automatically orchestrates all processes — 2 on the server (QUIC server + model servers) and 3 on the client (client orchestrator + web dashboard + QUIC client) — handling startup ordering, ZMQ socket management, and inter-process communication for you.
+
+> **Other setup methods:** To build Docker images from source instead of using pre-built images, see [Alternative 1: Docker Building from Source](#alternative-1-docker-building-from-source). To run without Docker at all, see [Alternative 2: Manual Setup](#alternative-2-manual-setup-without-docker).
+
+### Prerequisites
+
+- [Docker Engine](https://docs.docker.com/engine/install/) 24.0+ with the [Docker Compose V2 plugin](https://docs.docker.com/compose/install/linux/) (see notes below). **Avoid Docker 28** — it seems to be incompatible with `nf_tables` for iptables, which can cause networking issues with container-to-container communication. Docker 27 is recommended.
+- [NVIDIA GPU drivers](https://www.nvidia.com/en-us/drivers/) and [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (**server only** — needed for GPU inference; not required on the client, or if using [mock inference mode](#mock-modes))
+- USB webcams (**client only** — or use [mock camera mode](#mock-modes) for testing without cameras)
+- Linux (tested on Ubuntu 20.04+)
+- Disk space:
+  - **Client:** ~50 GB (7 GB for evaluation data; 10 GB for Docker images; ~30 GB recommended minimum for experiment output). Note: evaluation data is required even in [mock camera mode](#mock-modes) — the bandwidth allocator always needs it for utility curve computation.
+  - **Server:** ~13 GB (2 GB for model checkpoints; 10 GB for Docker images; 1 GB recommended for experiment output). With [mock inference mode](#mock-modes), model checkpoints are not needed, reducing this to ~11 GB.
+
+> **No GPU?** You can run the server side without a GPU by setting `MOCK_INFERENCE=true` in your `.env` file and omitting the `-f compose.gpu.yaml` override. This skips GPU model loading and returns pre-recorded detection results. See [Mock Modes](#mock-modes) for details. If using mock inference, you can skip the NVIDIA Container Toolkit prerequisite and the model checkpoint download (step 2), but you must still set `EFFDET_MODELS_DIR` to a valid (possibly empty) directory since Docker bind-mounts it unconditionally — e.g., `mkdir -p ~/av-models`.
+
+> **Docker Compose V2:** This project requires the Docker Compose V2 *plugin* (the `docker compose` subcommand), not the legacy standalone `docker-compose` binary. If `docker compose version` shows an error or is not found, install the plugin following the [official instructions](https://docs.docker.com/compose/install/linux/). On Ubuntu: `sudo apt-get install docker-compose-plugin`.
+
+Verify your setup:
+```bash
+docker compose version   # should be v2.20+
+
+# Server only — skip these if running client only or using mock inference
+nvidia-smi               # should show your GPU(s)
+docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi  # GPU in Docker
+```
+
+### Setup
+
+> **Running on separate machines?** If you are running the client and server on different hosts, perform steps 1, 4, and 5 on **both** machines. Step 2 is server-only and step 3 is client-only.
+
+1. **Clone the repository (both client and server):**
+   ```bash
+   git clone https://github.com/NetSys/turbo.git
+   cd turbo
+   ```
+
+2. <a id="model-setup"></a>**Download fine-tuned EfficientDet model checkpoints (server only):**
+
+   The system uses custom EfficientDet models (D1, D2, D4, D6, D7x) fine-tuned on the [Waymo Open Dataset](https://waymo.com/open/) for 5-class object detection (vehicle, pedestrian, cyclist, sign, unknown).
+
+   Our fine-tuned models can be downloaded and extracted as follows:
+
+   ```bash
+   # Download the model archive
+   wget https://storage.googleapis.com/turbo-nines-2026/av-models.zip
+
+   # Extract to your home directory (creates ~/av-models/)
+   unzip av-models.zip -d ~
+   ```
+
+   See [docs/MODELS.md](docs/MODELS.md) for detailed model information.
+
+   > **IMPORTANT — Waymo Open Dataset License Notice**
+   >
+   > The fine-tuned EfficientDet model weights provided above were developed using the [Waymo Open Dataset](https://waymo.com/open/) and are released under the [Waymo Dataset License Agreement for Non-Commercial Use](https://waymo.com/open/terms/). By downloading or using these model weights, you agree that:
+   >
+   > 1. These models are for **non-commercial use only**. Any use, modification, or redistribution is subject to the terms of the [Waymo Dataset License Agreement for Non-Commercial Use](https://waymo.com/open/terms/), including the non-commercial restrictions therein.
+   > 2. Any further downstream use or modification of these models is subject to the same agreement.
+   > 3. A statement of the applicable Waymo Dataset License terms is included in this repository at [WAYMO_LICENSE](WAYMO_LICENSE). The full agreement is available at [waymo.com/open/terms](https://waymo.com/open/terms/).
+   >
+   > These models were made using the Waymo Open Dataset, provided by Waymo LLC.
+
+3. **Download pre-computed evaluation data (client only):**
+
+   The client requires pre-computed full evaluation data for utility curve computation. Download and extract as follows:
+
+   ```bash
+   # Download the evaluation data archive
+   wget https://storage.googleapis.com/turbo-nines-2026/full-eval.zip
+
+   # Extract to your home directory (creates ~/full-eval/)
+   unzip full-eval.zip -d ~
+   ```
+
+4. **Configure the `.env` file (both client and server):**
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Edit `.env` and update the following values to match your host system:
+
+   | Variable | Description | Quickstart value |
+   |---|---|---|
+   | `HOST_UID` | Your host user ID (run `id -u`) | `1000` |
+   | `HOST_GID` | Your host group ID (run `id -g`) | `1000` |
+   | `EXPERIMENT_OUTPUT_DIR` | Absolute path for experiment output | `~/experiment2-out` |
+   | `EFFDET_MODELS_DIR` | Absolute path to model checkpoints (server) | `~/av-models` |
+   | `MODEL_FULL_EVAL_DIR` | Absolute path to evaluation data (client) | `~/full-eval` |
+
+   If you followed the download steps above, set `EFFDET_MODELS_DIR=~/av-models` and `MODEL_FULL_EVAL_DIR=~/full-eval`. Most other settings (networking, ports) work out of the box for same-host testing. See [docker/README.Docker.md](docker/README.Docker.md#additional-configuration) for the full configuration reference.
+
+   > **Hardware-specific YAML config changes:** Depending on your hardware, you may also need to edit the Docker YAML config files in [`docker/config/`](docker/config/):
+   > - **GPU device assignment (server):** [`docker/config/server_config_gcloud_docker.yaml`](docker/config/server_config_gcloud_docker.yaml) assigns each of the 3 model services to a separate GPU (`cuda:0`, `cuda:1`, `cuda:2`). If you have fewer than 3 GPUs, update the `device` fields to match your setup (e.g., set all to `"cuda:0"` for a single-GPU machine).
+   > - **USB camera IDs (client):** [`docker/config/client_config_docker.yaml`](docker/config/client_config_docker.yaml) maps cameras to USB device IDs (`usb_id: 0`, `4`, `8`). If using real cameras (not mock mode), update these to match your system's device IDs.
+
+5. **Create the experiment output directory (both client and server):**
+   ```bash
+   mkdir -p ~/experiment2-out
+   ```
+
+### Running
+
+**Pull the pre-built images:**
+```bash
+docker compose --profile client --profile server pull
+```
+
+**GPU setup:** If the server host has NVIDIA GPUs (required for real inference, not needed for [mock inference](#mock-modes)), include the GPU override file by adding `-f compose.gpu.yaml` to all `docker compose` commands. Non-GPU hosts can omit it.
+
+**Run both client and server on the same host (with GPU):**
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml --profile client --profile server up
+```
+
+**Run server only** (e.g., on a cloud GPU machine):
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml --profile server up
+```
+
+**Run client only** (when server is running elsewhere — update `QUIC_CLIENT_REMOTE_ADDR` in `.env` to the server's IP):
+```bash
+docker compose --profile client up
+```
+
+**Run server with mock inference (no GPU needed):**
+```bash
+docker compose --profile server up
+```
+
+Once the client is running, open the monitoring dashboard at **http://localhost:5000**.
+
+**Shut down:**
+```bash
+docker compose --profile client --profile server down -v
+```
+
+The `-v` flag removes ephemeral volumes (ZMQ sockets, health signals), giving you a clean slate for the next run.
+
+**Experiment output** will be logged to Parquet files in the configured output directory (default: `~/experiment2-out/`).
+
+For troubleshooting, architecture details, and development workflows, see [docker/README.Docker.md](docker/README.Docker.md).
+
+---
+
+## Alternative 1: Docker Building from Source
+
+If you want to build the Docker images locally instead of using the pre-built images (e.g., for development or customization), see [docker/README.Docker.md](docker/README.Docker.md#building-from-source) for full setup, build, and run instructions. The `docker/` directory contains its own `compose.yaml`, `.env.example`, and Dockerfiles.
+
+---
+
+## Alternative 2: Manual Setup (without Docker)
+
+> **This approach is discouraged.** Manual setup requires installing all dependencies (Python, Rust, system libraries) by hand on both client and server machines, carefully managing process startup order, and manually cleaning up ZMQ sockets and shared memory between runs. The Docker-based methods above handle all of this automatically. Use manual setup only if you have a specific reason to avoid Docker.
+
+<details>
+<summary>Click to expand manual setup instructions</summary>
+
+Follow the steps below to run each process directly on your host without Docker.
 
 ### Prerequisites
 
@@ -99,21 +260,19 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Python 3.10; preferably managed via [uv](https://docs.astral.sh/uv/) (alternatively, via [Anaconda](https://anaconda.org/), specifically the [`Miniconda3-py310_25.11.1-1` release version on this page](https://repo.anaconda.com/miniconda/))
 - Rust 1.70+ (for QUIC transport)
 - USB webcams (or video sources)
-- Linux (tested on Ubuntu 20.04+)
+- Needed dependencies for `OpenCV` -- (e.g. `sudo apt-get update && sudo apt-get install ffmpeg libsm6 libxext6`)
 
 **Server (Cloud) side:**
 - Python 3.10; preferably managed via [uv](https://docs.astral.sh/uv/) (alternatively, via [Anaconda](https://anaconda.org/), specifically the [`Miniconda3-py310_25.11.1-1` release version on this page](https://repo.anaconda.com/miniconda/))
 - CUDA-capable GPU (tested on H100, A100)
 - PyTorch 2.0+
 - Rust 1.70+ (for QUIC transport)
-- Fine-tuned EfficientDet model checkpoints (see [Model Setup](#model-setup) below)
 - Needed dependencies for `OpenCV` -- (e.g. `sudo apt-get update && sudo apt-get install ffmpeg libsm6 libxext6`)
 
 ### Installation
 
-1. **Clone the repository and install dependencies:**
+1. **Install dependencies:**
    ```bash
-   git clone https://github.com/NetSys/turbo.git
    cd turbo
    uv sync
    ```
@@ -126,31 +285,9 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
    ```
    </details>
 
-2. <a id="model-setup"></a>**Download fine-tuned EfficientDet model checkpoints:**
+2. **Download model checkpoints and evaluation data** — follow steps 2 and 3 from the [Quick Start](#quick-start-docker-with-pre-built-images--recommended) above.
 
-   The system uses custom EfficientDet models (D1, D2, D4, D6, D7x) fine-tuned on the [Waymo Open Dataset](https://waymo.com/open/) for 5-class object detection (vehicle, pedestrian, cyclist, sign, unknown). 
-   
-   Our fine-tuned models can be downloaded and extracted as follows:
-
-   ```bash
-   # Download the model archive
-   wget https://storage.googleapis.com/turbo-nines-2026/av-models.zip
-
-   # Extract to a location of your choice (e.g., ~/av-models in this example)
-   unzip av-models.zip -d ~
-   ```
-
-   After extraction, update the checkpoint paths in your server configuration file (`config/server_config_gcloud.yaml`) and model config (`src/python/model_server/model_config.yaml`) to point to the extracted checkpoint files. See [docs/MODELS.md](docs/MODELS.md) for detailed model information and configuration.
-
-   > **IMPORTANT — Waymo Open Dataset License Notice**
-   >
-   > The fine-tuned EfficientDet model weights provided above were developed using the [Waymo Open Dataset](https://waymo.com/open/) and are released under the [Waymo Dataset License Agreement for Non-Commercial Use](https://waymo.com/open/terms/). By downloading or using these model weights, you agree that:
-   >
-   > 1. These models are for **non-commercial use only**. Any use, modification, or redistribution is subject to the terms of the [Waymo Dataset License Agreement for Non-Commercial Use](https://waymo.com/open/terms/), including the non-commercial restrictions therein.
-   > 2. Any further downstream use or modification of these models is subject to the same agreement.
-   > 3. A statement of the applicable Waymo Dataset License terms is included in this repository at [WAYMO_LICENSE](WAYMO_LICENSE). The full agreement is available at [waymo.com/open/terms](https://waymo.com/open/terms/).
-   >
-   > These models were made using the Waymo Open Dataset, provided by Waymo LLC.
+   After extraction, update the checkpoint paths in your server configuration file (`config/server_config_gcloud.yaml`) and model config (`src/python/model_server/model_config.yaml`) to point to the extracted checkpoint files. Also ensure the `full_eval_dir` path in `config/client_config.yaml` points to the extracted `~/full-eval/` directory.
 
 3. **Generate SSL Keys for QUIC:**
    ```bash
@@ -188,16 +325,16 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 **On the server (cloud) side:**
 
 0. Do the following pre-run steps:
-   - If previous runs were done: 
+   - If previous runs were done:
       - Clear all previous zeromq socket files from any previous runs, if they exist. In this example, just remove all contents of the directory containing the zeromq files:
          ```bash
             rm ~/experiment2-out/zmq/*
          ```
-      - Stash the previous log outputs from any previous runs, if they exist, and make sure the directories for storing the log outputs produced by all parts of this system are empty. 
+      - Stash the previous log outputs from any previous runs, if they exist, and make sure the directories for storing the log outputs produced by all parts of this system are empty.
    - If this is the first run:
-      - Make output directories to store each of the log outputs for your current run. 
-      - Make output directories to store `ZeroMQ` IPC socket files. 
-      
+      - Make output directories to store each of the log outputs for your current run.
+      - Make output directories to store `ZeroMQ` IPC socket files.
+
       For reference, the author's output directory structure was created as follows:
 
       ```bash
@@ -207,7 +344,7 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
          mkdir ~/experiment2-out/server
          mkdir ~/experiment2-out/quic-client-out
          mkdir ~/experiment2-out/quic-server-out
-      ```  
+      ```
 
 1. Start the QUIC server:
    ```bash
@@ -232,22 +369,22 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
       ```bash
          rm ~/experiment2-out/zmq/*
       ```
-      - Stash the previous log outputs from any previous runs, if they exist, and make sure the directories for storing the log outputs produced by all parts of this system are empty. 
+      - Stash the previous log outputs from any previous runs, if they exist, and make sure the directories for storing the log outputs produced by all parts of this system are empty.
 
    - If this is the first run:
       - Allow ping requests (our PingHandler module needs to send pings from user-land):
-         ```bash 
+         ```bash
             sudo sysctl net.ipv4.ping_group_range='0 2147483647'
          ```
-      - Make output directories to store each of the log outputs for your current run. 
-      - Make output directories to store `ZeroMQ` IPC socket files. 
-      
+      - Make output directories to store each of the log outputs for your current run.
+      - Make output directories to store `ZeroMQ` IPC socket files.
+
 **IMPORTANT:** The ordering of the following steps matters due to a behavior in ZeroMQ socket binding. See [docs/IPC.md](docs/IPC.md) for details.
 
 1. Start the client processes (in a separate terminal):
    ```bash
    cd src/python
-   uv run client_main.py -c ../../config/client_config.yaml
+   uv run client_main.py -c ../../config/client_config.yaml -s <SERVER_IP:PORT>
    ```
    (or `python client_main.py ...` if using a pip-installed environment)
 
@@ -269,6 +406,86 @@ For detailed architecture, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
    (or, if debugging an error, use RUST_BACKTRACE=1 instead of RUST_LOG=...)
 
 **Experiment output** will be logged to Parquet files in the configured output directories (default: `~/experiment2-out/`).
+
+</details>
+
+## Mock Modes
+
+TURBO supports two independent mock modes for testing and development without requiring physical cameras or GPUs:
+
+- **Mock Camera** (client-side): Replaces live USB camera capture with a static image. Note that the `full-eval` evaluation data is still required — the bandwidth allocator uses it for utility curve computation regardless of camera mode.
+- **Mock Inference** (server-side): Skips GPU model loading and returns pre-recorded detection results. Optionally simulates per-model inference latency using a CSV of benchmark timings. The `av-models` model checkpoints are **not needed** in this mode (model loading is completely bypassed), though the Docker bind mount for `EFFDET_MODELS_DIR` still requires an existing directory — an empty one is fine.
+
+### Enabling Mock Modes
+
+Follow the instructions below that correspond to the setup method you used — [Quick Start](#quick-start-docker-with-pre-built-images--recommended), [Alternative 1](#alternative-1-docker-building-from-source), or [Alternative 2](#alternative-2-manual-setup-without-docker).
+
+#### Quick Start: Docker with Pre-Built Images
+
+Set environment variables in `.env` (at the repo root):
+
+```bash
+# Set to any non-empty value (e.g. "true") to enable, leave empty to disable
+MOCK_CAMERA=true
+MOCK_INFERENCE=true
+```
+
+Then run as usual — for example, to run both client and server in full mock mode (no cameras, no GPU):
+
+```bash
+docker compose --profile client --profile server up
+```
+
+Omit `-f compose.gpu.yaml` when using mock inference, since no GPU is needed.
+
+#### Alternative 1: Docker Building from Source
+
+Set environment variables in `docker/.env`:
+
+```bash
+# Set to any non-empty value (e.g. "true") to enable, leave empty to disable
+MOCK_CAMERA=true
+MOCK_INFERENCE=true
+```
+
+Then build and run from the `docker/` directory:
+
+```bash
+cd docker
+docker compose --profile client --profile server up --build
+```
+
+See [docker/README.Docker.md](docker/README.Docker.md#mock-modes) for details.
+
+#### Alternative 2: Manual Setup (without Docker)
+
+Pass CLI flags to the Python entry points:
+
+```bash
+# Client-side: mock camera
+uv run client_main.py -c ../../config/client_config.yaml -s <SERVER_IP:PORT> --mock-camera
+
+# Server-side: mock inference
+uv run server_main.py -c ../../config/server_config_gcloud.yaml --mock-inference
+```
+
+### Mock File Configuration
+
+The YAML config files specify which mock files to use; the CLI flag (or Docker env var) controls whether they are actually applied.
+
+- **Mock camera image:** Configured per camera in `camera_stream_config_list` via the `mock_camera_image_path` key. A sample mock image is included at `src/python/camera_stream/mock_webcam_image.jpg`. Without mock camera enabled, this path is ignored and real USB cameras are used.
+- **Mock inference output:** Configured per server in `server_config_list` via `mock_inference_output_path` (numpy array of detections) and `mock_model_latency_csv_path` (per-model latency benchmarks). A sample mock output is included at `src/python/camera_stream/example_effdet_d4_output.npy`. Without mock inference enabled, these paths are ignored and real GPU inference is used.
+
+### Combining Mock Modes
+
+The two mock modes are fully independent — you can use any combination:
+
+| Camera Mock | Inference Mock | Use Case | Data Required |
+|---|---|---|---|
+| Off | Off | **Production** — real cameras, real GPU inference | `full-eval` + `av-models` |
+| On | Off | Test the full pipeline without cameras (still needs GPU) | `full-eval` + `av-models` |
+| Off | On | Test camera capture and transport without GPU | `full-eval` only |
+| On | On | **Full mock** — test the entire system without cameras or GPU | `full-eval` only |
 
 ## Documentation
 
@@ -298,6 +515,14 @@ An LP-based allocator runs every 500ms to select the optimal (model, compression
 
 ```
 turbo/
+├── compose.yaml                     # Docker Compose for pre-built images (recommended)
+├── .env.example                     # Template for configurable paths and settings
+├── docker/                          # Building Docker images from source
+│   ├── compose.yaml                 # Docker Compose for building from source
+│   ├── .env.example                 # Template for build-from-source settings
+│   ├── config/                      # Docker-specific YAML configs (shared by both workflows)
+│   ├── Dockerfile_turbo_*           # Multi-stage Dockerfiles
+│   └── README.Docker.md             # Build-from-source docs, configuration reference, troubleshooting
 ├── src/
 │   ├── python/
 │   │   ├── client_main.py           # Client-side process orchestrator
@@ -315,7 +540,7 @@ turbo/
 │       ├── quic_client/             # Client binary
 │       ├── quic_server/             # Server binary
 │       └── quic_conn/               # Shared library (bandwidth management, logging)
-├── config/                          # YAML configuration files
+├── config/                          # YAML configuration files (manual setup)
 └── docs/                            # Detailed documentation
 ```
 
@@ -333,7 +558,7 @@ turbo/
 
 Planned features and improvements, in addition to accepted GitHub Issues/PRs:
 
-- [ ] Docker deployment configuration
+- [x] Docker deployment configuration
 - [x] Graceful termination of python services
 - [x] Graceful handling of Ctrl-C in rust processes (to kill all zmq sockets and shm files, and avoid parquet data loss)
 - [ ] Migration to full Rust implementation with Rust Python+numpy bindings;
@@ -370,3 +595,5 @@ If you use this system in your research, please cite:
 ## Contact
 
 For questions and feedback, open a [GitHub Issue](https://github.com/NetSys/turbo/issues).
+
+
